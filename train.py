@@ -29,7 +29,6 @@ def make_gif(frames, output_path, nrow=2, duration=80):
     )
     print(f"GIF sauvegardé : {output_path}  ({len(pil_frames)} frames)")
 
-
 class EMA:
     def __init__(self, model: torch.nn.Module, decay: float):
         self.decay     = decay
@@ -39,7 +38,6 @@ class EMA:
     def update(self, model: torch.nn.Module):
         for ema_p, p in zip(self.ema_model.parameters(), model.parameters()):
             ema_p.data.mul_(self.decay).add_(p.data, alpha=1 - self.decay)
-
 
 def save_checkpoint(ddpm, ema, optimizer, epoch, cfg: Config):
     os.makedirs(cfg.train.checkpoint_dir, exist_ok=True)
@@ -52,7 +50,6 @@ def save_checkpoint(ddpm, ema, optimizer, epoch, cfg: Config):
     }, path)
     print(f"Checkpoint sauvegardé : {path}")
 
-
 def load_checkpoint(path: str, ddpm: DDPM, ema: EMA, optimizer):
     ckpt = torch.load(path, map_location=ddpm.device)
     ddpm.model.load_state_dict(ckpt["model"])
@@ -60,7 +57,6 @@ def load_checkpoint(path: str, ddpm: DDPM, ema: EMA, optimizer):
     optimizer.load_state_dict(ckpt["optimizer"])
     print(f"Checkpoint chargé : {path} (epoch {ckpt['epoch']})")
     return ckpt["epoch"]
-
 
 def train(cfg: Config, resume_from: str = None):
     torch.manual_seed(cfg.seed)
@@ -76,6 +72,8 @@ def train(cfg: Config, resume_from: str = None):
         has_attn = cfg.unet.has_attn,
         dim_time = cfg.unet.dim_time,
         groups   = cfg.unet.groups,
+        use_skip_connections = cfg.unet.skip_connections,
+        use_time_embedding = cfg.unet.time_embedding
     ).to(device)
 
     scheduler = NoiseScheduler(

@@ -26,6 +26,10 @@ def get_dataloader(cfg: DataConfig) -> DataLoader:
         dataset = torchvision.datasets.CIFAR10(
             root=cfg.data_dir, train=True, download=True, transform=transforms
         )
+    elif cfg.dataset == "MNIST":
+        dataset = torchvision.datasets.MNIST(
+            root=cfg.data_dir, train=True, download=True, transform=transforms
+        )
     elif cfg.dataset == "CelebA":
         dataset = torchvision.datasets.CelebA(
             root=cfg.data_dir, split="train", download=True, transform=transforms

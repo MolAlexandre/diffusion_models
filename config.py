@@ -12,6 +12,8 @@ class UNetConfig:
     dim_time:  int        = 128
     groups:    int        = 8
     num_heads: int        = 4
+    time_embedding: bool = True
+    skip_connection: bool = True
 
 
 @dataclass
