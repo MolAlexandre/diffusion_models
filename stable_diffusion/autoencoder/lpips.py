@@ -1,6 +1,6 @@
 import torch
 import torch.nn as nn
-import torchvision
+from torchvision.models import vgg16, VGG16_Weights
 
 class ScalingLayer(nn.Module):
     def __init__(self):
@@ -22,10 +22,11 @@ class NetLinLayer(nn.Module):
         x = self.layer(x)
         return x
 
-class vgg16(nn.Module):
-    def __init__(self, pretrained=True):
+class VGG16(nn.Module):
+    def __init__(self):
         super().__init__()
-        vgg = torchvision.models.vgg16(pretrained=pretrained)
+        vgg = vgg16(weights=VGG16_Weights.DEFAULT)
+
 
         # Découper features en 5 slices
         self.slice1 = nn.Sequential(*list(vgg.features.children())[0:4])
@@ -57,7 +58,7 @@ class LPIPS(nn.Module):
     def __init__(self):
         super().__init__()
         self.scaling_layer = ScalingLayer()
-        self.net = vgg16(pretrained=True)
+        self.net = VGG16()
 
         self.lin0 = NetLinLayer(64)
         self.lin1 = NetLinLayer(128)
@@ -66,6 +67,11 @@ class LPIPS(nn.Module):
         self.lin4 = NetLinLayer(512)
     
     def forward(self, input, target):
+
+        # Convertir grayscale en RGB (MNIST)
+        if input.shape[1] == 1:
+            input = input.repeat(1, 3, 1, 1)
+            target = target.repeat(1, 3, 1, 1)
         # normalisation ImageNet
         in0 = self.scaling_layer(input)
         in1 = self.scaling_layer(target)

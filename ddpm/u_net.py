@@ -40,7 +40,7 @@ class ResNetBlock(nn.Module):
         self.residual = nn.Conv2d(in_ch, out_ch, kernel_size=1) if in_ch != out_ch else nn.Identity()
 
     def forward(self, x: torch.Tensor, t_emb: torch.Tensor | None = None):
-        y = self.resnet_1(y)
+        y = self.resnet_1(x)
         if self.use_time:
             y = y + self.time_embedding(t_emb)[:, :, None, None] # injection du time embedding : (B, out_ch) -> (B, out_ch, 1, 1) pour broadcaster sur (B, out_ch, H, W)
         y = self.resnet_2(y)

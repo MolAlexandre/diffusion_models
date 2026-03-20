@@ -49,6 +49,14 @@ class VQVAE(nn.Module):
         self.quantizer = VectorQuantizer(codebook_size, embedding_dim, beta)
         self.pre_quant_conv = nn.Conv2d(latent_ch, embedding_dim, kernel_size=1)
         self.post_quant_conv = nn.Conv2d(embedding_dim, latent_ch, kernel_size=1)
+
+
+    # expose le dernier layer du decodeur pour le calcul du poids adaptatif. on remonte les parametres en ordre inverse et on prend le premier Conv2d trouve
+    def get_last_layer(self) -> nn.Parameter:
+        for module in reversed(list(self.decoder.modules())):
+            if isinstance(module, nn.Conv2d):
+                return module.weight
+        raise ValueError("Aucun Conv2d trouve dans le Decoder.")
     
     def encode(self, x:torch.Tensor):
         z_e, _,_ = self.encoder(x)
@@ -62,5 +70,5 @@ class VQVAE(nn.Module):
 
     def forward(self,x: torch.Tensor):
         z_q, vq_loss, indices = self.encode(x)
-        x_hat = self.decode(z_q)
-        return x_hat, vq_loss, indices
+        x_pred = self.decode(z_q)
+        return x_pred, vq_loss, indices

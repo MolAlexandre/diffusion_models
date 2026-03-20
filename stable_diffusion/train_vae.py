@@ -1,3 +1,7 @@
+"""
+On choisit d'implémenter train_vae avec "binary_cross_entropy_with_logits" L=−[y⋅log(σ(x))+(1−y)⋅log(1−σ(x))]. Le problème : la BCE laisse le discriminateur accumuler des logits de plus en plus grands → il devient trop fort → le générateur n'arrive plus à le tromper → mode collapse ou entraînement qui diverge.
+"""
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -8,12 +12,12 @@ from stable_diffusion.autoencoder.lpips import LPIPS
 from config import Config
 from dataset import get_dataloader
 from torch.optim import Adam
-import tqdm
+from tqdm import tqdm
 
 def kl_loss(mu, log_var):
     return 0.5 * torch.mean(mu**2 + log_var.exp() - log_var - 1)
 
-def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae_pth"):
+def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae.pth"):
     torch.manual_seed(cfg.seed)
     device = cfg.device
     print(f"Device : {device}")
@@ -37,6 +41,7 @@ def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae_pth"):
 
     for epoch in range(num_epochs):
         vae.train()
+        discriminator.train()
         total_loss_vae = []
         total_loss_discriminator = []
         
@@ -44,15 +49,15 @@ def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae_pth"):
             x0 = x0.to(device)
             # Update VAE
             x_pred, mu, log_var = vae(x0)
-            reconstitution_loss = F.mse_loss(x_pred, x0)
-            perceptual_loss = lpips(x_pred, x0)
+            reconstitution_loss = F.l1_loss(x_pred, x0)
+            perceptual_loss = lpips(x_pred, x0).mean()
             kl_loss_val = kl_loss(mu, log_var)
-            adversial_gen = 0.0
+            adversarial_gen_loss = 0.0
             if global_step >= disc_start:
-                adversial_gen = F.binary_cross_entropy_with_logits(discriminator(x_pred), torch.ones_like(discriminator(x_pred)))
-            loss_vae = reconstitution_loss + lambda_lpips * perceptual_loss + lambda_kl * kl_loss_val + lambda_adv * adversial_gen
+                logits_fake = discriminator(x_pred)
+                adversarial_gen_loss = F.binary_cross_entropy_with_logits(logits_fake, torch.ones_like(logits_fake))
+            loss_vae = reconstitution_loss + lambda_lpips * perceptual_loss + lambda_kl * kl_loss_val + lambda_adv * adversarial_gen_loss
             total_loss_vae.append(loss_vae.item())
-            total_loss_discriminator.append(loss_discriminator.item())
             
             optimizer_vae.zero_grad()
             loss_vae.backward()
@@ -60,12 +65,12 @@ def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae_pth"):
 
             # Update Discriminator
             if global_step >= disc_start:
-                real_loss = F.binary_cross_entropy_with_logits(
-                                discriminator(x0),torch.ones_like(discriminator(x0)))
-                fake_loss = F.binary_cross_entropy_with_logits(
-                                discriminator(x_pred.detach()), torch.zeros_like(discriminator(x_pred.detach())))
+                logits_real = discriminator(x0)
+                logits_fake_d = discriminator(x_pred.detach())
+                real_loss = F.binary_cross_entropy_with_logits(logits_real, torch.ones_like(logits_real))
+                fake_loss = F.binary_cross_entropy_with_logits(logits_fake_d, torch.zeros_like(logits_fake_d))
                 loss_discriminator = 0.5 * (real_loss + fake_loss)
-                total_loss_discriminator.append[loss_discriminator]
+                total_loss_discriminator.append(loss_discriminator.item())
 
                 optimizer_discriminator.zero_grad()
                 loss_discriminator.backward()
@@ -81,6 +86,9 @@ def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae_pth"):
 
 
 if __name__ == "__main__":
-    train_vae()
+    from config import LDM_MNIST
+    import os
+    folder = os.makedirs("save_model", exist_ok=True)
+    train_vae(LDM_MNIST, save_path=f"{folder}/vae.pth")
 
 
