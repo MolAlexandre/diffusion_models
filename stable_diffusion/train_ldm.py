@@ -81,7 +81,8 @@ if __name__ == "__main__":
     import os
     cfg = LDM_MNIST
     # train(cfg, resume_from="./checkpoints/ckpt_epoch0050.pt")
-    folder = os.makedirs("save_model", exist_ok=True)
+    folder = "save_model"
+    os.makedirs(folder, exist_ok=True)
     train_ldm(cfg, vqvae_path = f"{folder}/vqvae.pth")
 
 

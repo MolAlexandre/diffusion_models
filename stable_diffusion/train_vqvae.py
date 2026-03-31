@@ -10,6 +10,7 @@ from dataset import get_dataloader
 from torch.optim import Adam
 from tqdm import tqdm
 
+
 def hinge_discriminator_loss(logits_real: torch.Tensor, logits_fake: torch.Tensor):
     """
     PatchGANDiscriminator donne une grille de logits ]-inf, inf[. Hinge loss punit uniquement les cas pas assez confiants cad logits entre -1 et +1 car sinon le reLu les mets à zéro.
@@ -111,9 +112,10 @@ def train_vqvae(cfg: Config, resume_from: str = None, save_path:str ="vqvae.pth"
     print(f"Poids model VQAE sauvegardé: {save_path}")
 
 if __name__ == "__main__":
-    from config import LDM_MNIST
+    from config import LDM_CIFAR_CONDITIONAL
     import os
-    cfg = LDM_MNIST
+    cfg = LDM_CIFAR_CONDITIONAL
     # train(cfg, resume_from="./checkpoints/ckpt_epoch0050.pt")
-    folder = os.makedirs("save_model", exist_ok=True)
-    train_vqvae(cfg, save_path=f"{folder}/vqvae.pth")
+    folder = "save_model"
+    os.makedirs("save_model", exist_ok=True)
+    train_vqvae(cfg, save_path=f"{folder}/vqvae_cifar.pth")

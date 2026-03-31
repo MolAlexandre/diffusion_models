@@ -19,6 +19,7 @@ class UNetConfig:
     num_heads: int = 4
     time_embedding: bool = True
     skip_connection: bool = True
+    num_classes: int = 10 
 
 @dataclass
 class SchedulerConfig:
@@ -45,6 +46,7 @@ class TrainConfig:
     n_samples: int = 4
     checkpoint_dir: str = "./checkpoints"
     output_dir: str = "./output"
+    
 
 # ─────────────────────────────────────────
 # Config DDPM (pixel space)
@@ -90,7 +92,7 @@ class LossConfig:
 class TrainVQVAEConfig:
     epochs: int = 10
     lr: float = 4e-4
-    disc_start: int = 1000      # step à partir duquel le discriminateur s'active
+    disc_start: int = 1000  # step à partir duquel le discriminateur s'active
 
 @dataclass
 class TrainLDMConfig:
@@ -101,6 +103,7 @@ class TrainLDMConfig:
     sample_every: int = 5
     n_samples: int = 4
     output_dir: str = "./output"
+    p_uncond: float = 0.1 
 
 # ─────────────────────────────────────────
 # Config LDM (latent space)
@@ -187,6 +190,77 @@ LDM_CIFAR10 = LDMConfig(
     train=TrainLDMConfig(epochs=50, n_samples=4),
 )
 
+LDM_MNIST_CONDITIONAL = LDMConfig(
+    vqvae=VQVAEConfig(
+        img_ch=1,
+        latent_ch=4,
+        channels=[32, 64, 128, 128],
+        groups=16,
+        embedding_dim=4,
+    ),
+    discriminator=DiscriminatorConfig(img_ch=1),
+    unet=UNetConfig(
+        in_ch=4, out_ch=4,
+        channels=[64, 128, 256],
+        has_attn=[False, False, False],
+        dim_time=128,
+        groups=8,
+        num_classes=10,
+    ),
+    scheduler=SchedulerConfig(T=1000),
+    data=DataConfig(dataset="MNIST", img_size=32, img_channels=1, batch_size=64),
+    train_vqvae=TrainVQVAEConfig(epochs=10, lr=4e-4, disc_start=500),
+    train=TrainLDMConfig(epochs=10, lr=2e-4, n_samples=2, p_uncond=0.1),
+)
+
+LDM_CELEBA_CONDITIONAL = LDMConfig(
+    vqvae=VQVAEConfig(
+        img_ch=3,
+        latent_ch=4,
+        channels=[32, 64, 128, 128],
+        has_attn=[False,False,False,True],
+        groups=16,
+        embedding_dim=4,
+    ),
+    discriminator=DiscriminatorConfig(img_ch=3),
+    unet=UNetConfig(
+        in_ch=4, out_ch=4,
+        channels=[64, 128, 256],
+        has_attn=[False, False, True],
+        dim_time=128,
+        groups=32,
+        num_classes=10,
+    ),
+    scheduler=SchedulerConfig(T=1000),
+    data=DataConfig(dataset="CelebA", img_size=32, img_channels=3, batch_size=64),
+    train_vqvae=TrainVQVAEConfig(epochs=10, lr=4e-4, disc_start=500),
+    train=TrainLDMConfig(epochs=10, lr=2e-4, n_samples=2, p_uncond=0.1),
+)
+
+
+LDM_CIFAR_CONDITIONAL = LDMConfig(
+    vqvae=VQVAEConfig(
+        img_ch=3,
+        latent_ch=4,
+        channels=[32, 64, 128, 128],
+        has_attn=[False,False,False,True],
+        groups=16,
+        embedding_dim=4,
+    ),
+    discriminator=DiscriminatorConfig(img_ch=3),
+    unet=UNetConfig(
+        in_ch=4, out_ch=4,
+        channels=[64, 128, 256],
+        has_attn=[False, False, True],
+        dim_time=128,
+        groups=32,
+        num_classes=10,
+    ),
+    scheduler=SchedulerConfig(T=1000),
+    data=DataConfig(dataset="CIFAR10", img_size=32, img_channels=3, batch_size=64),
+    train_vqvae=TrainVQVAEConfig(epochs=10, lr=4e-4, disc_start=500),
+    train=TrainLDMConfig(epochs=10, lr=2e-4, n_samples=2, p_uncond=0.1),
+)
 
 @dataclass
 class Config:
