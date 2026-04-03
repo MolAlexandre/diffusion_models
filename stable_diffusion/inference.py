@@ -9,7 +9,7 @@ import os
 from datetime import datetime
 
 
-def inference(vqvae_path: str, ldm_path: str, n_samples: int = 16):
+def inference(vqvae_path: str, ldm_path: str, n_samples: int = 16, use_ddim:bool = False):
     cfg = LDM_MNIST
     device = cfg.device
 
@@ -52,16 +52,19 @@ def inference(vqvae_path: str, ldm_path: str, n_samples: int = 16):
     # MNIST 32x32 → latent (4, 4, 4)
     factor = 2 ** (len(cfg.vqvae.channels) - 1)
     latent_shape = (cfg.vqvae.embedding_dim, cfg.data.img_size // factor, cfg.data.img_size // factor)
-    images = ldm.sample(n_samples=n_samples, latent_shape=latent_shape)
+    if use_ddim :
+        images = ldm.sample_ddim(n_samples=n_samples, latent_shape=latent_shape, num_steps=100, eta=0.0)
+    else : 
+        images = ldm.sample(n_samples=n_samples, latent_shape=latent_shape)
     # images : (N, C, H, W) dans [0, 1]
 
     # Sauvegarder une grille
     os.makedirs("results", exist_ok=True)
     timestamp = datetime.now().strftime("%m%d_%H%M")
-    save_path = f"results/output_{timestamp}.png"
+    save_path = f"results/output_ddim_{use_ddim}_{timestamp}.png"
     vutils.save_image(images, save_path, nrow=4, normalize=False)
     print(f"Images sauvegardées dans {save_path}")
 
 
 if __name__ == "__main__":
-    inference(vqvae_path="save_model/vqvae.pth", ldm_path="save_model/ldm.pth", n_samples=16)
+    inference(vqvae_path="save_model/vqvae.pth", ldm_path="save_model/ldm.pth", n_samples=16, use_ddim = False)

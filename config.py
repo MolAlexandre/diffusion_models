@@ -135,7 +135,7 @@ DDPM_MNIST = DDPMConfig(
     ),
     scheduler=SchedulerConfig(T=1000),
     data=DataConfig(dataset="MNIST", img_size=32, img_channels=1, batch_size=128),
-    train=TrainConfig(epochs=10, n_samples=4),
+    train=TrainConfig(epochs=20, n_samples=4),
 )
 
 DDPM_CIFAR10 = DDPMConfig(
@@ -158,7 +158,7 @@ LDM_MNIST = LDMConfig(
         img_ch=1, # MNIST = 1 channel
         latent_ch=4,
         channels=[32, 64, 128, 128],
-        groups=16, # groups < min(channels) → 32 trop grand pour ch=32
+        groups=16, # groups < min(channels) 
         embedding_dim=4,
     ),
     discriminator=DiscriminatorConfig(img_ch=1),

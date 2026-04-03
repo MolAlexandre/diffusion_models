@@ -21,11 +21,10 @@ class DDPM(nn.Module):
         return F.mse_loss(pred_noise,noise)
     
     @torch.no_grad()
-    def sample(self, n_samples: int, img_shape: tuple, capture_every: int = 10):
+    def sample(self, n_samples: int, img_shape: tuple):
         self.model.eval()
         x = torch.randn(n_samples, *img_shape, device=self.device)
         T = len(self.scheduler.betas)
-        frames = []
 
         for t_val in reversed(range(T)):
             t = torch.full((n_samples,), t_val, device=self.device, dtype=torch.long)
@@ -40,11 +39,7 @@ class DDPM(nn.Module):
                 # Dernier pas : on retourne directement la moyenne (pas de bruit)
                 x = mean
 
-            # Clip dans [-1, 1] puis renormalise en [0, 1] pour visualisation
-            if t_val % capture_every == 0 or t_val == 0:
-                frames.append(((x.clamp(-1, 1) + 1) / 2).cpu())
-
-        return ((x.clamp(-1, 1) + 1) / 2).cpu(), frames # (n_samples, C, H, W), frames
+        return ((x.clamp(-1, 1) + 1) / 2).cpu() # (n_samples, C, H, W)
 
 
 

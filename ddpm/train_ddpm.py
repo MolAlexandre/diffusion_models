@@ -59,17 +59,17 @@ def train(cfg: Config, resume_from: str = None, save_path: str = None):
             optimizer.step()
             total_loss.append(loss.item())
 
-        avg_loss = total_loss / len(dataloader)
-        print(f"Epoch [{epoch+1:4d}/{cfg.train.epochs}], loss={avg_loss:.4f}")
+        avg_loss = sum(total_loss) / len(dataloader)
+        print(f"Epoch [{epoch+1}/{cfg.train.epochs}], loss={avg_loss:.4f}")
     
     torch.save(model.state_dict(), save_path)
     print(f"Poids ddpm Unet sauvegardés : {save_path}")
 
 
 if __name__ == "__main__":
-    from config import DDPM_CIFAR10
+    from config import DDPM_MNIST
     import os
-    cfg = DDPM_CIFAR10
+    cfg = DDPM_MNIST
     # train(cfg, resume_from="./checkpoints/ckpt_epoch0050.pt")
-    folder = os.makedirs("save_model", exist_ok=True)
-    train(cfg, save_path=f"{folder}/ddpm.pth")
+    os.makedirs("save_model", exist_ok=True)
+    train(cfg, save_path="save_model/ddpm.pth")
