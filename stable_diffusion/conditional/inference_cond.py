@@ -42,6 +42,10 @@ def inference_conditional(
         use_skip_connections=cfg.unet.skip_connection,
         use_time_embedding=cfg.unet.time_embedding,
         num_classes=cfg.unet.num_classes,
+        img_cond = cfg.unet.img_cond,
+        img_cond_input_ch=cfg.unet.img_cond_input_ch,
+        img_cond_output_ch=cfg.unet.img_cond_output_ch,
+
     ).to(device)
     model.load_state_dict(torch.load(ldm_path, map_location=device))
 
@@ -85,7 +89,7 @@ def inference_conditional(
 if __name__ == "__main__":
     inference_conditional(
         vqvae_path="save_model/vqvae.pth",
-        ldm_path="save_model/ldm_cond.pth",
+        ldm_path="save_model/ldm_class_mnist.pth",
         classes=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
         n_per_class=4,
         guidance_scale=5.0

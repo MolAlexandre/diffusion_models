@@ -1,5 +1,5 @@
 import torch 
-import torch as nn 
+import torch.nn as nn 
 from torch.optim import Adam
 from stable_diffusion.conditional.u_net_cond import UNetConditional
 from config import Config 
@@ -9,6 +9,8 @@ from stable_diffusion.conditional.latent_diffusion_cond import LatentDiffusionCo
 from stable_diffusion.autoencoder.vqvae import VQVAE
 from stable_diffusion.autoencoder.vae import VAE
 from tqdm import tqdm
+from stable_diffusion.utils.filters import canny_filter
+from torch.amp import autocast, GradScaler
 
 def train_ldm_cond(cfg: Config, vqvae_path:str ,save_path:str = "ldm_cond.pth"):
     torch.manual_seed(cfg.seed)
@@ -41,8 +43,16 @@ def train_ldm_cond(cfg: Config, vqvae_path:str ,save_path:str = "ldm_cond.pth"):
         groups = cfg.unet.groups,
         use_skip_connections= cfg.unet.skip_connection,
         use_time_embedding= cfg.unet.time_embedding,
-        num_classes=cfg.unet.num_classes,  
+        num_classes=cfg.unet.num_classes,
+        img_cond=cfg.unet.img_cond,
+        img_cond_input_ch=cfg.unet.img_cond_input_ch,
+        img_cond_output_ch=cfg.unet.img_cond_output_ch, 
         ).to(device)
+    
+    filter_fn = None
+    if cfg.unet.img_cond:
+        filter_fn = canny_filter
+        print(f"Filtre actif : canny")
 
     scheduler = NoiseScheduler(
         T = cfg.scheduler.T,
@@ -59,6 +69,8 @@ def train_ldm_cond(cfg: Config, vqvae_path:str ,save_path:str = "ldm_cond.pth"):
         device= device
         )
     
+    scaler = GradScaler("cuda")
+
     for epoch in range(cfg.train.epochs):
         model.train()
         total_loss = []
@@ -66,10 +78,13 @@ def train_ldm_cond(cfg: Config, vqvae_path:str ,save_path:str = "ldm_cond.pth"):
         for x0, class_label in tqdm(dataloader, desc =f"Epoch: {epoch+1}/{cfg.train.epochs}"):
             x0 = x0.to(device)
             class_label = class_label.to(device)
+            ctrl = filter_fn(x0) if filter_fn is not None else None
             optimizer.zero_grad()
-            loss = ldm.compute_loss(x0, class_label, cfg.train.p_uncond)
-            loss.backward()
-            optimizer.step()
+            with autocast(device_type="cuda", dtype=torch.float16):
+                loss = ldm.compute_loss(x0, class_label, cfg.train.p_uncond, image_cond=ctrl)
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
             total_loss.append(loss.item())
 
         print(f"Epoch {epoch+1} | LDM loss: {sum(total_loss)/len(total_loss):.4f}")
@@ -79,13 +94,13 @@ def train_ldm_cond(cfg: Config, vqvae_path:str ,save_path:str = "ldm_cond.pth"):
 
 
 if __name__ == "__main__":
-    from config import LDM_CELEBA_CONDITIONAL
+    from config import LDM_MNIST_CONDITIONAL
     import os
-    cfg = LDM_CELEBA_CONDITIONAL
+    cfg = LDM_MNIST_CONDITIONAL
     # train(cfg, resume_from="./checkpoints/ckpt_epoch0050.pt")
     folder = "save_model"
     os.makedirs("save_model", exist_ok=True)
-    train_ldm_cond(cfg, vqvae_path = f"{folder}/vqvae_celeba.pth", save_path = f"{folder}/ldm_cond_celeba.pth")
+    train_ldm_cond(cfg, vqvae_path = f"{folder}/vqvae.pth", save_path = f"{folder}/ldm_class_mnist.pth")
 
 
 

@@ -67,4 +67,4 @@ def inference(vqvae_path: str, ldm_path: str, n_samples: int = 16, use_ddim:bool
 
 
 if __name__ == "__main__":
-    inference(vqvae_path="save_model/vqvae.pth", ldm_path="save_model/ldm.pth", n_samples=16, use_ddim = False)
+    inference(vqvae_path="save_model/vqvae.pth", ldm_path="save_model/ldm_class_mnist.pth", n_samples=16, use_ddim = False)

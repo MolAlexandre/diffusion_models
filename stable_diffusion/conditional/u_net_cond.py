@@ -23,11 +23,15 @@ class UNetConditional(nn.Module):
             use_skip_connections: bool = True,
             use_time_embedding: bool = True,
             num_classes: int = None,
+            img_cond: bool = False,
+            img_cond_input_ch: int = 1, # K : canaux filtre en entrée
+            img_cond_output_ch: int = 4, # N : canaux après projection 1×1
             ):
         super().__init__()
 
         self.use_skip = use_skip_connections
         self.use_time = use_time_embedding
+        self.img_cond = img_cond
 
         self.time_mlp = nn.Sequential(
             SinusoidalPosEmb(dim_time),
@@ -37,8 +41,13 @@ class UNetConditional(nn.Module):
         )
 
         self.class_emb = ClassEmbedding(num_classes, dim_emb_time = dim_time) if num_classes is not None else None
-        
-        self.init_conv = nn.Conv2d(in_ch, channels[0], kernel_size=3, padding=1, stride=1)
+
+        if self.img_cond:
+            # projeter les K canaux du filtre vers N canaux
+            self.img_conv_in = nn.Conv2d(img_cond_input_ch, img_cond_output_ch, kernel_size=1, bias=False)
+            self.init_conv_concat = nn.Conv2d(in_ch+img_cond_output_ch, channels[0], kernel_size=3, padding=1)
+        else :
+            self.init_conv = nn.Conv2d(in_ch, channels[0], kernel_size=3, padding=1, stride=1)
 
         self.downs = nn.ModuleList([
             DownBlock(
@@ -75,7 +84,13 @@ class UNetConditional(nn.Module):
             nn.Conv2d(channels[0], out_ch, kernel_size=3, padding=1, stride=1)
         )
 
-    def forward(self, x: torch.Tensor, t:torch.Tensor | None = None, class_label: torch.Tensor | None = None, context_mask: torch.Tensor | None = None,):
+    def forward(self, 
+                x: torch.Tensor,
+                t:torch.Tensor | None = None,
+                class_label: torch.Tensor | None = None,
+                context_mask: torch.Tensor | None = None,
+                image_cond: torch.Tensor | None = None,
+                ):
         if self.use_time:
             t_emb = self.time_mlp(t)
             if self.class_emb is not None and class_label is not None:
@@ -86,7 +101,13 @@ class UNetConditional(nn.Module):
                 t_emb = t_emb + class_emb
         else : 
             t_emb = None
-        x = self.init_conv(x)
+
+        if self.img_cond:
+            crtl = self.img_conv_in(image_cond) # (B, K, H, W) → (B, N, H, W)
+            x = torch.cat([crtl, x], dim=1) # (B, C+N, H, W)
+            x = self.init_conv_concat(x) # (B, channels[0], H, W)
+        else : 
+            x = self.init_conv(x)
 
         skips=[]
         for down in self.downs:

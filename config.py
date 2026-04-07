@@ -3,7 +3,6 @@ from typing import List
 import torch
 
 
-
 # ─────────────────────────────────────────
 # Blocs partagés
 # ─────────────────────────────────────────
@@ -20,6 +19,9 @@ class UNetConfig:
     time_embedding: bool = True
     skip_connection: bool = True
     num_classes: int = 10 
+    img_cond: bool = False 
+    img_cond_input_ch: int = 1
+    img_cond_output_ch: int = 4
 
 @dataclass
 class SchedulerConfig:
@@ -210,31 +212,32 @@ LDM_MNIST_CONDITIONAL = LDMConfig(
     scheduler=SchedulerConfig(T=1000),
     data=DataConfig(dataset="MNIST", img_size=32, img_channels=1, batch_size=64),
     train_vqvae=TrainVQVAEConfig(epochs=10, lr=4e-4, disc_start=500),
-    train=TrainLDMConfig(epochs=10, lr=2e-4, n_samples=2, p_uncond=0.1),
+    train=TrainLDMConfig(epochs=15, lr=2e-4, n_samples=4, p_uncond=0.1),
 )
 
 LDM_CELEBA_CONDITIONAL = LDMConfig(
     vqvae=VQVAEConfig(
         img_ch=3,
         latent_ch=4,
-        channels=[32, 64, 128, 128],
+        channels=[32, 64, 128, 128], 
         has_attn=[False,False,False,True],
-        groups=16,
+        groups=32,
         embedding_dim=4,
     ),
     discriminator=DiscriminatorConfig(img_ch=3),
     unet=UNetConfig(
+        img_cond=True,
         in_ch=4, out_ch=4,
         channels=[64, 128, 256],
         has_attn=[False, False, True],
-        dim_time=128,
+        dim_time=256,
         groups=32,
-        num_classes=10,
+        num_classes=None,
     ),
     scheduler=SchedulerConfig(T=1000),
-    data=DataConfig(dataset="CelebA", img_size=32, img_channels=3, batch_size=64),
-    train_vqvae=TrainVQVAEConfig(epochs=10, lr=4e-4, disc_start=500),
-    train=TrainLDMConfig(epochs=10, lr=2e-4, n_samples=2, p_uncond=0.1),
+    data=DataConfig(dataset="CelebA", img_size=64, img_channels=3, batch_size=32,num_workers=4),
+    train_vqvae=TrainVQVAEConfig(epochs=25, lr=4e-4, disc_start=1000),
+    train=TrainLDMConfig(epochs=100, lr=1e-4, n_samples=2, p_uncond=0.1),
 )
 
 
