@@ -9,6 +9,7 @@ from dataset import get_dataloader
 from stable_diffusion.autoencoder.vqvae import VQVAE
 from stable_diffusion.autoencoder.vae import VAE
 from tqdm import tqdm
+from torch.amp import autocast, GradScaler
 
 def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
     torch.manual_seed(cfg["seed"])
@@ -57,6 +58,8 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
         device=device,
     )
 
+    scaler = GradScaler("cuda")
+
     for epoch in range(cfg["train"]["epochs"]):
         dit.train()
         total_loss = []
@@ -64,9 +67,11 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
         for x0, _ in tqdm(dataloader, desc=f"Epoch: {epoch+1}/{cfg['train']['epochs']}"):
             x0 = x0.to(device)
             optimizer.zero_grad()
-            loss = ldm.compute_loss(x0)
-            loss.backward()
-            optimizer.step()
+            with autocast(device_type="cuda", dtype=torch.float16):
+                loss = ldm.compute_loss(x0)
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
             total_loss.append(loss.item())
 
         print(f"Epoch {epoch+1} | DiT loss: {sum(total_loss)/len(total_loss):.4f}")

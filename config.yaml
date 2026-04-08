@@ -77,13 +77,10 @@ loss:
   lambda_kl: 0.000001
 
 train:
-  epochs: 10
+  epochs: 15
   lr: 0.0002
   disc_start: 500         # step d'activation du discriminateur (train_vae)
-  save_every: 5
-  sample_every: 5
   n_samples: 4
-  output_dir: "./output"
   p_uncond: 0.1           # proba dropout CFG — ignoré si num_classes: null
 
 train_vqvae:
