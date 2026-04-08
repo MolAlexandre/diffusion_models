@@ -4,7 +4,7 @@ import torch.nn.functional as F
 from ddpm.u_net import DownBlock, BottleneckBlock, UpBlock
 
 class Encoder(nn.Module):
-    def __init__(self, img_ch:int =3, latent_ch: int = 4, 
+    def __init__(self, img_ch, latent_ch: int = 4, 
                  channels=[64, 128, 256, 256], 
                  has_attn=[False,False,False,False],
                  groups:int = 32,
@@ -48,7 +48,7 @@ class Encoder(nn.Module):
             return x, mean, log_var
 
 class Decoder(nn.Module):
-    def __init__(self, img_ch:int =3, latent_ch: int = 4,
+    def __init__(self, img_ch, latent_ch: int = 4,
                  channels=[64, 128, 256, 256 ],
                  has_attn=[False,False,False,False],
                  groups:int = 32,

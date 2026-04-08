@@ -33,6 +33,13 @@ unet:
   img_cond_input_ch: 1    # canaux de l'image de condition
   img_cond_output_ch: 4   # doit être = in_ch
 
+vae:
+  img_ch: 1               # = data.img_channels
+  latent_ch: 4
+  channels: [32, 64, 128, 128]
+  has_attn: [false, false, false, false]
+  groups: 16
+  dim_time : 256
 
 vqvae:
   img_ch: 1               # = data.img_channels
@@ -50,6 +57,17 @@ discriminator:
 controlnet:
   cnet_in_ch: 1           # 1 = edge map grayscale | 3 = hint RGB
   down_sample_factor: 8   # 1 (ddpm pixel space) | 2^(len(vqvae.channels)-1) pour ldm
+
+dit:
+  embed_dim: 512          # dim des tokens
+  num_blocks: 6
+  num_heads: 8
+  H_latent: 4             # cohérent avec vae.H_latent
+  W_latent: 4
+  patch_h: 2
+  patch_w: 2
+  ch_latent: 4            # nb de canaux du latent VAE
+  embed_time: 512         # dim de l'embedding temporel DiT
 
 loss:
   lambda_lpips: 1.0
@@ -73,6 +91,10 @@ train_vqvae:
   lr: 0.0004
   disc_start: 500         # step d'activation du discriminateur
 
+train_vae:
+  epochs: 5
+  lr: 0.0004
+  disc_start: 500
 
 paths:
   save_dir: "save_model"
@@ -82,3 +104,6 @@ paths:
   ldm_cond_ckpt: "save_model/ldm_cond.pth"
   cnet_ddpm_ckpt: "save_model/cnet_ddpm.pth"
   cnet_ldm_ckpt: "save_model/cnet_ldm.pth"
+  vae_ckpt: "save_model/vae.pth"
+  dit_ckpt: "save_model/dit.pth"
+  

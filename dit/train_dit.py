@@ -1,0 +1,82 @@
+import torch
+from stable_diffusion.latent_diffusion import LatentDiffusion
+
+from torch.optim import Adam
+from dit.DiT import DiT
+from config_loader import load_config
+from ddpm.noise_scheduler import NoiseScheduler
+from dataset import get_dataloader
+from stable_diffusion.autoencoder.vqvae import VQVAE
+from stable_diffusion.autoencoder.vae import VAE
+from tqdm import tqdm
+
+def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
+    torch.manual_seed(cfg["seed"])
+    device = cfg["device"]
+    print(f"Device : {device}")
+
+    vae = VAE(
+        img_ch = cfg["vae"]["img_ch"],
+        latent_ch = cfg["vae"]["latent_ch"],
+        channels = cfg["vae"]["channels"],
+        has_attn = cfg["vae"]["has_attn"],
+        groups = cfg["vae"]["groups"],
+    ).to(device)
+
+    vae.load_state_dict(torch.load(vae_path, map_location=device))
+    vae.eval()
+    for p in vae.parameters():
+        p.requires_grad = False
+
+    dataloader = get_dataloader(cfg["data"])
+
+    dit = DiT(
+        embed_dim = cfg["dit"]["embed_dim"],
+        num_dit_block = cfg["dit"]["num_blocks"],
+        num_heads = cfg["dit"]["num_heads"],
+        H_latent = cfg["dit"]["H_latent"],
+        W_latent = cfg["dit"]["W_latent"],
+        patch_h = cfg["dit"]["patch_h"],
+        patch_w = cfg["dit"]["patch_w"],
+        ch_latent = cfg["dit"]["ch_latent"],
+        embed_time = cfg["dit"]["embed_time"],
+    ).to(device)
+
+    scheduler = NoiseScheduler(
+        T=cfg["scheduler"]["T"],
+        beta_start=cfg["scheduler"]["beta_start"],
+        beta_end=cfg["scheduler"]["beta_end"],
+        device=device,
+    )
+
+    optimizer = Adam(dit.parameters(), lr=cfg["train"]["lr"])
+    ldm = LatentDiffusion(
+        model=dit,
+        autoencoder=vae,
+        scheduler=scheduler,
+        device=device,
+    )
+
+    for epoch in range(cfg["train"]["epochs"]):
+        dit.train()
+        total_loss = []
+
+        for x0, _ in tqdm(dataloader, desc=f"Epoch: {epoch+1}/{cfg['train']['epochs']}"):
+            x0 = x0.to(device)
+            optimizer.zero_grad()
+            loss = ldm.compute_loss(x0)
+            loss.backward()
+            optimizer.step()
+            total_loss.append(loss.item())
+
+        print(f"Epoch {epoch+1} | DiT loss: {sum(total_loss)/len(total_loss):.4f}")
+
+    torch.save(dit.state_dict(), save_path)
+    print(f"Poids ldm DiT sauvegardés : {save_path}")
+
+
+if __name__ == "__main__":
+    import os
+    cfg = load_config("config.yaml")
+    os.makedirs(cfg["paths"]["save_dir"], exist_ok=True)
+    train_dit(cfg, vae_path=cfg["paths"]["vae_ckpt"], save_path=cfg["paths"]["dit_ckpt"])
