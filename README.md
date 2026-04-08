@@ -56,7 +56,7 @@ diffusion_models/
 ### DDPM
 Denoising Diffusion Probabilistic Model trained directly in pixel space.  
 The U-Net predicts the noise added at each timestep `t` via a linear beta schedule.  
-Supports unconditional generation, class conditioning (`num_classes`), and image conditioning (`img_cond`).
+Supports unconditional generation.
 
 ### DDIM
 Deterministic sampler built on top of the same U-Net and noise scheduler as DDPM.  
@@ -68,10 +68,11 @@ The diffusion process runs in the compressed latent space of a pretrained autoen
 Two autoencoders are available: VAE (continuous latents, KL regularization) and VQVAE (discrete codebook).  
 Both are trained with a combination of pixel reconstruction loss, LPIPS perceptual loss, and a PatchGAN adversarial loss.  
 The U-Net then learns to denoise in latent space, which significantly reduces compute compared to pixel-space diffusion.
+Supports unconditional generation, class conditioning (`num_classes`), and semantic synthesis (`img_cond`)
 
 ### ControlNet
 Spatial conditioning extension compatible with both DDPM and LDM.  
-A trainable copy of the frozen U-Net encoder processes the hint image (Canny edges by default)  
+A trainable copy of the frozen U-Net encoder processes the hint image (Canny edges)  
 and injects residuals into the frozen decoder via zero-initialized convolutions.  
 Only the ControlNet branch is trained; the base U-Net weights remain fixed.
 
@@ -111,7 +112,7 @@ python stable_diffusion/train_vqvae.py
 # Pixel space
 python ddpm/train_ddpm.py
 
-# Latent space (requires pretrained VQVAE)
+# Latent space (requires pretrained VAE/VQVAE)
 python stable_diffusion/train_ldm.py
 ```
 
