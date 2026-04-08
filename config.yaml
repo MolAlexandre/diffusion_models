@@ -17,10 +17,10 @@ scheduler:
 
 ddim:
   num_steps: 100
-  eta: 0.0
+  eta: 0.0              # 0.0 = déterministe | 1.0 = stochastique (≈ DDPM)
 
 unet:
-  in_ch: 4                # ddpm (1 ou 3) | ldm (4 : embedding_dim)
+  in_ch: 4          # ddpm → 1 (MNIST) ou 3 (CIFAR/CelebA) | ldm → embedding_dim
   out_ch: 4
   channels: [64, 128, 256]
   has_attn: [false, false, false]
@@ -28,32 +28,28 @@ unet:
   groups: 8
   skip_connection: true
   time_embedding: true
-  num_classes: null       # null | 10
+  num_classes: null       # null = non-conditionnel | 10 = MNIST/CIFAR10
   img_cond: false         # true uniquement pour img2img (ex: CelebA)
   img_cond_input_ch: 1    # canaux de l'image de condition
   img_cond_output_ch: 4   # doit être = in_ch
 
-train:
-  epochs: 10
-  lr: 0.0002
-  save_every: 5
-  sample_every: 5
-  n_samples: 4
-  output_dir: "./output"
-  p_uncond: 0.1           # proba dropout CFG — ignoré si num_classes: null
 
 vqvae:
-  img_ch: 1               # data.img_channels
+  img_ch: 1               # = data.img_channels
   latent_ch: 4
   channels: [32, 64, 128, 128]
   has_attn: [false, false, false, false]
   groups: 16
   codebook_size: 8192
-  embedding_dim: 4        # unet.in_ch
+  embedding_dim: 4        # = unet.in_ch
   beta: 0.25
 
 discriminator:
-  img_ch: 1               # data.img_channels
+  img_ch: 1               # = data.img_channels
+
+controlnet:
+  cnet_in_ch: 1           # 1 = edge map grayscale | 3 = hint RGB
+  down_sample_factor: 8   # 1 (ddpm pixel space) | 2^(len(vqvae.channels)-1) pour ldm
 
 loss:
   lambda_lpips: 1.0
@@ -62,14 +58,21 @@ loss:
   lambda_adv: 0.5
   lambda_kl: 0.000001
 
+train:
+  epochs: 10
+  lr: 0.0002
+  disc_start: 500         # step d'activation du discriminateur (train_vae)
+  save_every: 5
+  sample_every: 5
+  n_samples: 4
+  output_dir: "./output"
+  p_uncond: 0.1           # proba dropout CFG — ignoré si num_classes: null
+
 train_vqvae:
   epochs: 10
   lr: 0.0004
   disc_start: 500         # step d'activation du discriminateur
 
-controlnet:
-  cnet_in_ch: 1           # 1 = edge map grayscale | 3 = hint RGB
-  down_sample_factor: 8   # 1 (ddpm) | 8 (2^(len(vqvae.channels) - 1)
 
 paths:
   save_dir: "save_model"
@@ -79,4 +82,3 @@ paths:
   ldm_cond_ckpt: "save_model/ldm_cond.pth"
   cnet_ddpm_ckpt: "save_model/cnet_ddpm.pth"
   cnet_ldm_ckpt: "save_model/cnet_ldm.pth"
-
