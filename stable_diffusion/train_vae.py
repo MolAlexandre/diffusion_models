@@ -3,13 +3,12 @@ On choisit d'implémenter train_vae avec "binary_cross_entropy_with_logits" L=�
 """
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 
 from stable_diffusion.autoencoder.vae import VAE
 from stable_diffusion.autoencoder.discriminator import PatchGANDiscriminator
 from stable_diffusion.autoencoder.lpips import LPIPS
-from config import Config
+from config_loader import load_config
 from dataset import get_dataloader
 from torch.optim import Adam
 from tqdm import tqdm
@@ -17,26 +16,26 @@ from tqdm import tqdm
 def kl_loss(mu, log_var):
     return 0.5 * torch.mean(mu**2 + log_var.exp() - log_var - 1)
 
-def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae.pth"):
-    torch.manual_seed(cfg.seed)
-    device = cfg.device
+def train_vae(cfg: dict, resume_from: str = None, save_path: str = "vae.pth"):
+    torch.manual_seed(cfg["seed"])
+    device = cfg["device"]
     print(f"Device : {device}")
 
-    dataloader = get_dataloader(cfg.data)
+    dataloader = get_dataloader(cfg["data"])
 
     vae = VAE().to(device)
-    discriminator = PatchGANDiscriminator(img_ch= cfg.discriminator.img_ch).to(device)
-    lpips = LPIPS().eval().to(device)# s'entraîne pas
+    discriminator = PatchGANDiscriminator(img_ch=cfg["discriminator"]["img_ch"]).to(device)
+    lpips = LPIPS().eval().to(device)
 
-    optimizer_vae = Adam(vae.parameters(), lr=cfg.train.lr, betas=(0.5, 0.999))
-    optimizer_discriminator = Adam(discriminator.parameters(), lr=cfg.train.lr, betas=(0.5, 0.999))
+    optimizer_vae = Adam(vae.parameters(), lr=cfg["train"]["lr"], betas=(0.5, 0.999))
+    optimizer_discriminator = Adam(discriminator.parameters(), lr=cfg["train"]["lr"], betas=(0.5, 0.999))
 
-    num_epochs = cfg.train.epochs
-    disc_start = cfg.train.disc_start
+    num_epochs = cfg["train"]["epochs"]
+    disc_start = cfg["train"]["disc_start"]
 
-    lambda_lpips = cfg.loss.lambda_lpips
-    lambda_adv = cfg.loss.lambda_adv
-    lambda_kl = cfg.loss.lambda_kl
+    lambda_lpips = cfg["loss"]["lambda_lpips"]
+    lambda_adv = cfg["loss"]["lambda_adv"]
+    lambda_kl = cfg["loss"]["lambda_kl"]
     global_step = 0
 
     for epoch in range(num_epochs):
@@ -44,10 +43,11 @@ def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae.pth"):
         discriminator.train()
         total_loss_vae = []
         total_loss_discriminator = []
-        
+
         for x0, _ in tqdm(dataloader, desc=f"Epoch {epoch+1}/{num_epochs}"):
             x0 = x0.to(device)
-            # Update VAE
+            
+            #Update VAE
             x_pred, mu, log_var = vae(x0)
             reconstitution_loss = F.l1_loss(x_pred, x0)
             perceptual_loss = lpips(x_pred, x0).mean()
@@ -58,12 +58,12 @@ def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae.pth"):
                 adversarial_gen_loss = F.binary_cross_entropy_with_logits(logits_fake, torch.ones_like(logits_fake))
             loss_vae = reconstitution_loss + lambda_lpips * perceptual_loss + lambda_kl * kl_loss_val + lambda_adv * adversarial_gen_loss
             total_loss_vae.append(loss_vae.item())
-            
+
             optimizer_vae.zero_grad()
             loss_vae.backward()
             optimizer_vae.step()
-
-            # Update Discriminator
+            
+            #Update Discriminator
             if global_step >= disc_start:
                 logits_real = discriminator(x0)
                 logits_fake_d = discriminator(x_pred.detach())
@@ -76,19 +76,15 @@ def train_vae(cfg: Config, resume_from: str = None, save_path:str = "vae.pth"):
                 loss_discriminator.backward()
                 optimizer_discriminator.step()
             global_step += 1
-        
-        print(f"Epoch {epoch+1} | VAE loss: {sum(total_loss_vae)/len(total_loss_vae):.4f}")
 
-        
+        print(f"Epoch {epoch+1} | VAE loss: {sum(total_loss_vae)/len(total_loss_vae):.4f}")
 
     torch.save(vae.state_dict(), save_path)
     print(f"Poids model VAE sauvegardé: {save_path}")
 
 
 if __name__ == "__main__":
-    from config import LDM_MNIST
     import os
-    folder = os.makedirs("save_model", exist_ok=True)
-    train_vae(LDM_MNIST, save_path=f"{folder}/vae.pth")
-
-
+    cfg = load_config("config.yaml")
+    os.makedirs(cfg["paths"]["save_dir"], exist_ok=True)
+    train_vae(cfg, save_path=cfg["paths"]["vqvae_ckpt"])

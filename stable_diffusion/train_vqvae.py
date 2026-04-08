@@ -5,12 +5,11 @@ import torch.nn.functional as F
 from stable_diffusion.autoencoder.vqvae import VQVAE
 from stable_diffusion.autoencoder.discriminator import PatchGANDiscriminator
 from stable_diffusion.autoencoder.lpips import LPIPS
-from config import Config
+from config_loader import load_config
 from dataset import get_dataloader
 from torch.optim import Adam
 from torch.amp import autocast, GradScaler
 from tqdm import tqdm
-
 
 
 def hinge_discriminator_loss(logits_real: torch.Tensor, logits_fake: torch.Tensor):
@@ -23,7 +22,7 @@ def hinge_discriminator_loss(logits_real: torch.Tensor, logits_fake: torch.Tenso
     loss_real = torch.mean(F.relu(1.0 - logits_real))
     loss_fake = torch.mean(F.relu(1.0 + logits_fake))
     return 0.5 * (loss_real + loss_fake)
- 
+
 def adaptive_weight(nll_loss: torch.Tensor, generator_loss: torch.Tensor, last_layer: torch.nn.Parameter):
     """
     Poids adaptatif lambda : equilibre dynamiquement rec_loss et g_loss.
@@ -35,42 +34,42 @@ def adaptive_weight(nll_loss: torch.Tensor, generator_loss: torch.Tensor, last_l
     return torch.clamp(lambda_generator_adapt, 0.0, 1e4).detach()
 
 
-def train_vqvae(cfg: Config, resume_from: str = None, save_path: str = "vqvae.pth"):
-    torch.manual_seed(cfg.seed)
-    device = cfg.device
+def train_vqvae(cfg: dict, resume_from: str = None, save_path: str = "vqvae.pth"):
+    torch.manual_seed(cfg["seed"])
+    device = cfg["device"]
     print(f"Device : {device}")
 
-    dataloader = get_dataloader(cfg.data)
+    dataloader = get_dataloader(cfg["data"])
 
-    vqvae = VQVAE(    
-        img_ch=cfg.vqvae.img_ch,
-        latent_ch=cfg.vqvae.latent_ch,
-        channels=cfg.vqvae.channels,
-        has_attn=cfg.vqvae.has_attn,
-        groups=cfg.vqvae.groups,
-        codebook_size=cfg.vqvae.codebook_size,
-        embedding_dim=cfg.vqvae.embedding_dim,
-        beta=cfg.vqvae.beta
-        ).to(device)
-    discriminator = PatchGANDiscriminator(img_ch=cfg.discriminator.img_ch).to(device)
+    vqvae = VQVAE(
+        img_ch=cfg["vqvae"]["img_ch"],
+        latent_ch=cfg["vqvae"]["latent_ch"],
+        channels=cfg["vqvae"]["channels"],
+        has_attn=cfg["vqvae"]["has_attn"],
+        groups=cfg["vqvae"]["groups"],
+        codebook_size=cfg["vqvae"]["codebook_size"],
+        embedding_dim=cfg["vqvae"]["embedding_dim"],
+        beta=cfg["vqvae"]["beta"],
+    ).to(device)
+    discriminator = PatchGANDiscriminator(img_ch=cfg["discriminator"]["img_ch"]).to(device)
     lpips = LPIPS().eval().to(device)  # s'entraîne pas
 
-    optimizer_vqvae = Adam(vqvae.parameters(), lr=cfg.train.lr, betas=(0.5, 0.999))
-    optimizer_discriminator = Adam(discriminator.parameters(), lr=cfg.train.lr, betas=(0.5, 0.999))
+    optimizer_vqvae = Adam(vqvae.parameters(), lr=cfg["train_vqvae"]["lr"], betas=(0.5, 0.999))
+    optimizer_discriminator = Adam(discriminator.parameters(), lr=cfg["train_vqvae"]["lr"], betas=(0.5, 0.999))
 
     scaler_vqvae = GradScaler("cuda")
     scaler_discriminator = GradScaler("cuda")
 
     global_step = 0
-    num_epochs = cfg.train.epochs
-    disc_start = cfg.train.disc_start
+    num_epochs = cfg["train_vqvae"]["epochs"]
+    disc_start = cfg["train_vqvae"]["disc_start"]
 
-    lambda_lpips = cfg.loss.lambda_lpips
-    lambda_pixel_rec = cfg.loss.lambda_pixel_rec
-    lambda_codebook = cfg.loss.lambda_codebook
+    lambda_lpips = cfg["loss"]["lambda_lpips"]
+    lambda_pixel_rec = cfg["loss"]["lambda_pixel_rec"]
+    lambda_codebook = cfg["loss"]["lambda_codebook"]
 
     for epoch in range(num_epochs):
-        vqvae.train() 
+        vqvae.train()
         discriminator.train()
         total_loss_vqvae = []
         total_loss_discriminator = []
@@ -105,7 +104,7 @@ def train_vqvae(cfg: Config, resume_from: str = None, save_path: str = "vqvae.pt
             scaler_vqvae.step(optimizer_vqvae)
             scaler_vqvae.update()
 
-            # Discriminator step 
+            # Discriminator step
             if global_step >= disc_start:
                 # Dans gan normal on veut maximiser D: log(D(x_reel)) + log(1-D(G(x_fake))) et minimiser G log(1-D(G(x_fake))) : on utilise pas BCE car logits dans sigmoid
                 with autocast(device_type="cuda", dtype=torch.float16):
@@ -128,10 +127,7 @@ def train_vqvae(cfg: Config, resume_from: str = None, save_path: str = "vqvae.pt
 
 
 if __name__ == "__main__":
-    from config import LDM_CELEBA_CONDITIONAL
     import os
-    cfg = LDM_CELEBA_CONDITIONAL
-    # train(cfg, resume_from="./checkpoints/ckpt_epoch0050.pt")
-    folder = "save_model"
-    os.makedirs("save_model", exist_ok=True)
-    train_vqvae(cfg, save_path=f"{folder}/vqvae_celeba.pth")
+    cfg = load_config("config.yaml")
+    os.makedirs(cfg["paths"]["save_dir"], exist_ok=True)
+    train_vqvae(cfg, save_path=cfg["paths"]["vqvae_ckpt"])

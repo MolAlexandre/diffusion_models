@@ -137,7 +137,7 @@ DDPM_MNIST = DDPMConfig(
     ),
     scheduler=SchedulerConfig(T=1000),
     data=DataConfig(dataset="MNIST", img_size=32, img_channels=1, batch_size=128),
-    train=TrainConfig(epochs=20, n_samples=4),
+    train=TrainConfig(epochs=5, n_samples=4),
 )
 
 DDPM_CIFAR10 = DDPMConfig(
@@ -174,7 +174,7 @@ LDM_MNIST = LDMConfig(
     scheduler=SchedulerConfig(T=1000),
     data=DataConfig(dataset="MNIST", img_size=32, img_channels=1, batch_size=64),
     train_vqvae=TrainVQVAEConfig(epochs=10, lr=4e-4, disc_start=500),
-    train=TrainLDMConfig(epochs=10, lr=2e-4, n_samples=2),
+    train=TrainLDMConfig(epochs=5, lr=2e-4, n_samples=2),
 )
 
 LDM_CIFAR10 = LDMConfig(

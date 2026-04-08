@@ -1,0 +1,82 @@
+device: "cuda"
+seed: 42
+mode: "ldm"      # "ddpm" → pixel space  |  "ldm" → espace latent
+
+data:
+  dataset: "MNIST"        # "MNIST" | "CIFAR10" | "CelebA" | "custom"
+  data_dir: "./data"
+  img_size: 32            # 32 → MNIST/CIFAR10  |  64 → CelebA
+  img_channels: 1         # 1 → MNIST           |   3 → CIFAR10/CelebA
+  batch_size: 64
+  num_workers: 4
+
+scheduler:
+  T: 1000
+  beta_start: 0.0001
+  beta_end: 0.02
+
+ddim:
+  num_steps: 100
+  eta: 0.0
+
+unet:
+  in_ch: 4                # ddpm (1 ou 3) | ldm (4 : embedding_dim)
+  out_ch: 4
+  channels: [64, 128, 256]
+  has_attn: [false, false, false]
+  dim_time: 128
+  groups: 8
+  skip_connection: true
+  time_embedding: true
+  num_classes: null       # null | 10
+  img_cond: false         # true uniquement pour img2img (ex: CelebA)
+  img_cond_input_ch: 1    # canaux de l'image de condition
+  img_cond_output_ch: 4   # doit être = in_ch
+
+train:
+  epochs: 10
+  lr: 0.0002
+  save_every: 5
+  sample_every: 5
+  n_samples: 4
+  output_dir: "./output"
+  p_uncond: 0.1           # proba dropout CFG — ignoré si num_classes: null
+
+vqvae:
+  img_ch: 1               # = data.img_channels
+  latent_ch: 4
+  channels: [32, 64, 128, 128]
+  has_attn: [false, false, false, false]
+  groups: 16
+  codebook_size: 8192
+  embedding_dim: 4        # = unet.in_ch
+  beta: 0.25
+
+discriminator:
+  img_ch: 1               # = data.img_channels
+
+loss:
+  lambda_lpips: 1.0
+  lambda_pixel_rec: 1.0
+  lambda_codebook: 1.0
+  lambda_adv: 0.5
+  lambda_kl: 0.000001
+
+train_vqvae:
+  epochs: 10
+  lr: 0.0004
+  disc_start: 500         # step d'activation du discriminateur
+
+controlnet:
+  cnet_in_ch: 1           # 1 = edge map grayscale  |  3 = hint RGB
+  down_sample_factor: 8   # 1 (ddpm) | 8 (2^(len(vqvae.channels) - 1)
+
+paths:
+  save_dir: "save_model"
+  ddpm_ckpt: "save_model/ddpm.pth"
+  vqvae_ckpt: "save_model/vqvae.pth"
+  ldm_ckpt: "save_model/ldm.pth"
+  ldm_cond_ckpt: "save_model/ldm_cond.pth"
+  cnet_ddpm_ckpt: "save_model/cnet_ddpm.pth"
+  cnet_ldm_ckpt: "save_model/cnet_ldm.pth"
+
