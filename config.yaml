@@ -43,17 +43,17 @@ train:
   p_uncond: 0.1           # proba dropout CFG — ignoré si num_classes: null
 
 vqvae:
-  img_ch: 1               # = data.img_channels
+  img_ch: 1               # data.img_channels
   latent_ch: 4
   channels: [32, 64, 128, 128]
   has_attn: [false, false, false, false]
   groups: 16
   codebook_size: 8192
-  embedding_dim: 4        # = unet.in_ch
+  embedding_dim: 4        # unet.in_ch
   beta: 0.25
 
 discriminator:
-  img_ch: 1               # = data.img_channels
+  img_ch: 1               # data.img_channels
 
 loss:
   lambda_lpips: 1.0
@@ -68,7 +68,7 @@ train_vqvae:
   disc_start: 500         # step d'activation du discriminateur
 
 controlnet:
-  cnet_in_ch: 1           # 1 = edge map grayscale  |  3 = hint RGB
+  cnet_in_ch: 1           # 1 = edge map grayscale | 3 = hint RGB
   down_sample_factor: 8   # 1 (ddpm) | 8 (2^(len(vqvae.channels) - 1)
 
 paths:

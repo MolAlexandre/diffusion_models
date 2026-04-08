@@ -3,7 +3,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 from controlNet.controlnet import ControlNet
 from ddpm.noise_scheduler import NoiseScheduler
-from controlNet.controlnet import ControlNet
 from stable_diffusion.autoencoder.vqvae import VQVAE
 from typing import Union
 from stable_diffusion.autoencoder.vae import VAE

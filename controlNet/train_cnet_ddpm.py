@@ -1,7 +1,7 @@
 import torch
 from torch.optim import Adam
 from tqdm import tqdm
-from config import DDPMConfig, DDPM_MNIST
+from config_loader import load_config
 from dataset import get_dataloader
 from ddpm.noise_scheduler import NoiseScheduler
 from ddpm.u_net import UNet
@@ -11,20 +11,20 @@ from stable_diffusion.utils.filters import canny_filter
 import os
 
 
-def train_ddpm_cnet(cfg: DDPMConfig, unet_ckpt: str, save_path: str = "cnet_ddpm.pth"):
-    device = cfg.device
-    torch.manual_seed(cfg.seed)
+def train_ddpm_cnet(cfg: dict, unet_ckpt: str, save_path: str = "cnet_ddpm.pth"):
+    device = cfg["device"]
+    torch.manual_seed(cfg["seed"])
 
     unet = UNet(
-        in_ch=cfg.unet.in_ch, out_ch=cfg.unet.out_ch,
-        channels=cfg.unet.channels, has_attn=cfg.unet.has_attn,
-        dim_time=cfg.unet.dim_time, groups=cfg.unet.groups,
+        in_ch=cfg["unet"]["in_ch"], out_ch=cfg["unet"]["out_ch"],
+        channels=cfg["unet"]["channels"], has_attn=cfg["unet"]["has_attn"],
+        dim_time=cfg["unet"]["dim_time"], groups=cfg["unet"]["groups"],
     ).to(device)
 
     scheduler = NoiseScheduler(
-        T=cfg.scheduler.T,
-        beta_start=cfg.scheduler.beta_start,
-        beta_end=cfg.scheduler.beta_end,
+        T=cfg["scheduler"]["T"],
+        beta_start=cfg["scheduler"]["beta_start"],
+        beta_end=cfg["scheduler"]["beta_end"],
         device=device
     )
 
@@ -37,14 +37,14 @@ def train_ddpm_cnet(cfg: DDPMConfig, unet_ckpt: str, save_path: str = "cnet_ddpm
     ).to(device)
 
     ddpm_cnet = DDPMControlNet(model=cnet, scheduler=scheduler, device=device)
-    optimizer = Adam(cnet.get_params(), lr=cfg.train.lr)
-    dataloader = get_dataloader(cfg.data)
+    optimizer = Adam(cnet.get_params(), lr=cfg["train"]["lr"])
+    dataloader = get_dataloader(cfg["data"])
 
-    for epoch in range(cfg.train.epochs):
+    for epoch in range(cfg["train"]["epochs"]):
         cnet.train()
         total_loss = []
 
-        for x0, _ in tqdm(dataloader, desc=f"Epoch {epoch+1}/{cfg.train.epochs}"):
+        for x0, _ in tqdm(dataloader, desc=f"Epoch {epoch+1}/{cfg['train']['epochs']}"):
             x0 = x0.to(device)
 
             with torch.no_grad():
@@ -63,5 +63,6 @@ def train_ddpm_cnet(cfg: DDPMConfig, unet_ckpt: str, save_path: str = "cnet_ddpm
 
 
 if __name__ == "__main__":
-    os.makedirs("save_model", exist_ok=True)
-    train_ddpm_cnet(DDPM_MNIST, unet_ckpt="save_model/ddpm.pth", save_path="save_model/cnet_ddpm.pth")
+    cfg = load_config("config.yaml")
+    os.makedirs(cfg["paths"]["save_dir"], exist_ok=True)
+    train_ddpm_cnet(cfg, unet_ckpt=cfg["paths"]["ddpm_ckpt"], save_path=cfg["paths"]["cnet_ddpm_ckpt"])
