@@ -62,7 +62,7 @@ dit:
   embed_dim: 512          # dim des tokens
   num_blocks: 6
   num_heads: 8
-  H_latent: 4             # cohérent avec vae.H_latent
+  H_latent: 4             # cohérent avec vae.latent_ch
   W_latent: 4
   patch_h: 2
   patch_w: 2
@@ -106,4 +106,3 @@ paths:
   cnet_ldm_ckpt: "save_model/cnet_ldm.pth"
   vae_ckpt: "save_model/vae.pth"
   dit_ckpt: "save_model/dit.pth"
-  
