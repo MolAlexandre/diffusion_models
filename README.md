@@ -91,8 +91,9 @@ The latent is split into patches via a `Conv2d` projection, then processed by a 
 Each block uses **adaLN-Zero** conditioning: scale, shift, and gate parameters are predicted from the condition vector  
 and zero-initialized so every block starts as an identity.  
 Positional information is injected via a fixed 2D sin-cos embedding (non-learnable).  
-Supports class conditioning with Classifier-Free Guidance (CFG): the class label is summed to the time embedding  
-and randomly dropped during training (`p_uncond`) to enable unconditional guidance at inference.
+Supports both **unconditional generation** (`use_class: false`) and **class-conditional generation** (`use_class: true`)  
+with Classifier-Free Guidance (CFG): the class label is summed to the time embedding and randomly dropped  
+during training (`p_uncond`) to enable guidance scale control at inference.
 
 ---
 
@@ -122,33 +123,24 @@ Values that must remain consistent across sections are indicated by comments dir
 
 ## Usage
 
-**1. Train the autoencoder (LDM / DiT)**
+**1. Train the autoencoder**
 ```bash
 python stable_diffusion/train_vae.py
 ```
 
-**2. Train the diffusion model**
+**2. Train DDPM / LDM**
 ```bash
 # Pixel space
 python ddpm/train_ddpm.py
 
 # Latent space (requires pretrained VAE/VQVAE)
 python stable_diffusion/train_ldm.py
-
-# DiT in latent space (requires pretrained VAE)
-python dit/train_dit.py
 ```
 
-**3. Sample**
+**3. Sample DDPM / LDM**
 ```bash
 python ddpm/ddpm_inference.py
 python stable_diffusion/inference.py
-
-# DiT unconditional
-python dit/inference_dit.py
-
-# DiT class-conditional with CFG
-python dit/inference_dit_cond.py
 ```
 
 **4. Train ControlNet**
@@ -160,10 +152,25 @@ python controlNet/train_cnet_ddpm.py
 python controlNet/train_cnet_ldm.py
 ```
 
-**5. Conditioned sampling with ControlNet**
+**5. Sample with ControlNet**
 ```bash
 python controlNet/inference_cnet_ddpm.py
 python controlNet/inference_cnet_ldm.py
+```
+
+**6. Train DiT**
+```bash
+# Requires a pretrained VAE
+python dit/train_dit.py
+```
+
+**7. Sample with DiT**
+```bash
+# Unconditional
+python dit/inference_dit.py
+
+# Class-conditional with CFG
+python dit/inference_dit_cond.py
 ```
 
 ---
