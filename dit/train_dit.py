@@ -50,7 +50,7 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
         device=device,
     )
 
-    optimizer = Adam(dit.parameters(), lr=cfg["train"]["lr"])
+    optimizer = Adam(dit.parameters(), lr=cfg["train_dit"]["lr"])
     ldm = LatentDiffusion(
         model=dit,
         autoencoder=vae,
@@ -60,11 +60,11 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
 
     scaler = GradScaler("cuda")
 
-    for epoch in range(cfg["train"]["epochs"]):
+    for epoch in range(cfg["train_dit"]["epochs"]):
         dit.train()
         total_loss = []
 
-        for x0, _ in tqdm(dataloader, desc=f"Epoch: {epoch+1}/{cfg['train']['epochs']}"):
+        for x0, _ in tqdm(dataloader, desc=f"Epoch: {epoch+1}/{cfg['train_dit']['epochs']}"):
             x0 = x0.to(device)
             optimizer.zero_grad()
             with autocast(device_type="cuda", dtype=torch.float16):

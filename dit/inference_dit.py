@@ -9,7 +9,7 @@ import os
 from datetime import datetime
 
 
-def inference(cfg: dict, vqvae_path: str, ldm_path: str, n_samples: int = 16, use_ddim: bool = False):
+def inference(cfg: dict, vqvae_path: str, ldm_path: str, n_samples: int = 8, use_ddim: bool = False):
     device = cfg["device"]
 
     vae = VAE(
@@ -49,13 +49,19 @@ def inference(cfg: dict, vqvae_path: str, ldm_path: str, n_samples: int = 16, us
     if use_ddim:
         images = ldm.sample_ddim(n_samples=n_samples, latent_shape=latent_shape, num_steps=cfg["ddim"]["num_steps"], eta=cfg["ddim"]["eta"])
     else:
-        images = ldm.sample(n_samples=n_samples, latent_shape=latent_shape)
+        images, z_vis = ldm.sample_with_latent(n_samples=n_samples, latent_shape=latent_shape)
     # images : (N, C, H, W) dans [0, 1]
+
+    import torch.nn.functional as F
+
+    H, W = images.shape[2], images.shape[3]
+    z_vis_up = F.interpolate(z_vis, size=(H, W), mode="nearest") 
 
     os.makedirs("results", exist_ok=True)
     timestamp = datetime.now().strftime("%m%d_%H%M")
     save_path = f"results/output_ddim_{use_ddim}_{timestamp}.png"
-    vutils.save_image(images, save_path, nrow=4, normalize=False)
+    grid_rows = torch.cat([z_vis_up, images], dim=0)  # (2*N, C, H, W)
+    vutils.save_image(grid_rows, save_path, nrow=n_samples)
     print(f"Images sauvegardées dans {save_path}")
 
 

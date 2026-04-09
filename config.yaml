@@ -36,8 +36,8 @@ unet:
 vae:
   img_ch: 1               # = data.img_channels
   latent_ch: 4
-  channels: [32, 64, 128]
-  has_attn: [false, false, false, false]
+  channels: [32, 64]
+  has_attn: [false, false]
   groups: 16
   dim_time : 256
 
@@ -59,15 +59,15 @@ controlnet:
   down_sample_factor: 8   # 1 (ddpm pixel space) | 2^(len(vqvae.channels)-1) pour ldm
 
 dit:
-  embed_dim: 512          # dim des tokens
-  num_blocks: 6
-  num_heads: 8
-  H_latent: 8            # cohérent avec vae.latent_ch
-  W_latent: 8
-  patch_h: 2
-  patch_w: 2
+  embed_dim: 256          # dim des tokens
+  num_blocks: 4
+  num_heads: 4
+  H_latent: 16            # cohérent avec vae.latent_ch: 2^num_chanel-1
+  W_latent: 16
+  patch_h: 1              # patch 1×1 → 64 tokens
+  patch_w: 1              # taille d'un patch
   ch_latent: 4            # nb de canaux du latent VAE
-  embed_time: 512         # dim de l'embedding temporel DiT
+  embed_time: 128         # dim de l'embedding temporel intermediaire DiT
 
 loss:
   lambda_lpips: 1.0
@@ -79,9 +79,14 @@ loss:
 train:
   epochs: 10
   lr: 0.0002
-  disc_start: 500         # step d'activation du discriminateur (train_vae)
+  disc_start: 1500         # step d'activation du discriminateur (train_vae)
   n_samples: 4
   p_uncond: 0.1           # proba dropout CFG — ignoré si num_classes: null
+
+train_dit:
+  epochs: 15
+  lr: 0.0001
+  disc_start: 1500         # step d'activation du discriminateur (train_vae)
 
 train_vqvae:
   epochs: 10
@@ -91,7 +96,7 @@ train_vqvae:
 train_vae:
   epochs: 5
   lr: 0.0004
-  disc_start: 500
+  disc_start: 1500
 
 paths:
   save_dir: "save_model"
@@ -101,5 +106,5 @@ paths:
   ldm_cond_ckpt: "save_model/ldm_cond.pth"
   cnet_ddpm_ckpt: "save_model/cnet_ddpm.pth"
   cnet_ldm_ckpt: "save_model/cnet_ldm.pth"
-  vae_ckpt: "save_model/vae.pth"
+  vae_ckpt: "save_model/vae_small.pth"
   dit_ckpt: "save_model/dit.pth"
