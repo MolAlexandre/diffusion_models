@@ -1,5 +1,36 @@
 import torch
 import torch.nn as nn
+import numpy as np
+
+def get_2d_sincos_pos_embed(embed_dim: int, grid_h: int, grid_w: int) -> torch.Tensor:
+    """
+    Génère un positional embedding 2D sin-cos fixe (non appris).
+    Supporte les grilles rectangulaires (grid_h != grid_w).
+
+    Returns: [1, grid_h * grid_w, embed_dim]  (float32)
+    """
+    assert embed_dim % 2 == 0
+    half_dim = embed_dim // 2
+
+    grid_h_arr = np.arange(grid_h, dtype=np.float32)
+    grid_w_arr = np.arange(grid_w, dtype=np.float32)
+
+    # w varie en premier (convention row-major)
+    grid_w_2d, grid_h_2d = np.meshgrid(grid_w_arr, grid_h_arr)
+
+    emb_h = _get_1d_sincos_embed(grid_h_2d.reshape(-1), half_dim)  # [N, half_dim]
+    emb_w = _get_1d_sincos_embed(grid_w_2d.reshape(-1), half_dim)  # [N, half_dim]
+
+    pos_embed = np.concatenate([emb_h, emb_w], axis=1)             # [N, embed_dim]
+    return torch.from_numpy(pos_embed).float().unsqueeze(0)         # [1, N, embed_dim]
+
+
+def _get_1d_sincos_embed(pos: np.ndarray, dim: int) -> np.ndarray:
+    assert dim % 2 == 0
+    omega = np.arange(dim // 2, dtype=np.float64) / (dim // 2)
+    omega = 1.0 / (10000.0 ** omega)
+    out = np.outer(pos.reshape(-1), omega)
+    return np.concatenate([np.sin(out), np.cos(out)], axis=1).astype(np.float32)
 
 
 class PatchEmbedding(nn.Module):

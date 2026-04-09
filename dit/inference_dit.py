@@ -9,7 +9,7 @@ import os
 from datetime import datetime
 
 
-def inference(cfg: dict, vqvae_path: str, ldm_path: str, n_samples: int = 8, use_ddim: bool = False):
+def inference(cfg: dict, vae_path: str, ldm_path: str, n_samples: int = 8, use_ddim: bool = False):
     device = cfg["device"]
 
     vae = VAE(
@@ -19,7 +19,7 @@ def inference(cfg: dict, vqvae_path: str, ldm_path: str, n_samples: int = 8, use
         has_attn = cfg["vae"]["has_attn"],
         groups = cfg["vae"]["groups"],
     ).to(device)
-    vae.load_state_dict(torch.load(vqvae_path, map_location=device))
+    vae.load_state_dict(torch.load(vae_path, map_location=device))
     vae.eval()
 
     model = DiT(
@@ -67,4 +67,4 @@ def inference(cfg: dict, vqvae_path: str, ldm_path: str, n_samples: int = 8, use
 
 if __name__ == "__main__":
     cfg = load_config("config.yaml")
-    inference(cfg, vqvae_path=cfg["paths"]["vae_ckpt"], ldm_path=cfg["paths"]["dit_ckpt"], n_samples=16, use_ddim=False)
+    inference(cfg, vae_path=cfg["paths"]["vae_ckpt"], ldm_path=cfg["paths"]["dit_ckpt"], n_samples=16, use_ddim=False)

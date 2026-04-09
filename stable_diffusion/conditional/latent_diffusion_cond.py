@@ -1,7 +1,6 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from stable_diffusion.conditional.u_net_cond import UNetConditional
 from ddpm.noise_scheduler import NoiseScheduler
 from stable_diffusion.autoencoder.vae import VAE
 from stable_diffusion.autoencoder.vqvae import VQVAE
@@ -9,7 +8,7 @@ from typing import Union
 
 
 class LatentDiffusionConditional(nn.Module):
-    def __init__(self, model:UNetConditional, autoencoder: Union[VAE, VQVAE], scheduler: NoiseScheduler, device:str = "cpu"):
+    def __init__(self, model, autoencoder: Union[VAE, VQVAE], scheduler: NoiseScheduler, device:str = "cpu"):
         super().__init__()
         self.device = device
         self.scheduler =scheduler

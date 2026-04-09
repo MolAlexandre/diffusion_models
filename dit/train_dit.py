@@ -1,12 +1,11 @@
 import torch
-from stable_diffusion.latent_diffusion import LatentDiffusion
+from stable_diffusion.conditional.latent_diffusion_cond import LatentDiffusionConditional
 
 from torch.optim import Adam
 from dit.DiT import DiT
 from config_loader import load_config
 from ddpm.noise_scheduler import NoiseScheduler
 from dataset import get_dataloader
-from stable_diffusion.autoencoder.vqvae import VQVAE
 from stable_diffusion.autoencoder.vae import VAE
 from tqdm import tqdm
 from torch.amp import autocast, GradScaler
@@ -41,6 +40,8 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
         patch_w = cfg["dit"]["patch_w"],
         ch_latent = cfg["dit"]["ch_latent"],
         embed_time = cfg["dit"]["embed_time"],
+        use_class= cfg["dit"]["use_class"],
+        num_classes= cfg["dit"]["num_classes"]
     ).to(device)
 
     scheduler = NoiseScheduler(
@@ -51,7 +52,7 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
     )
 
     optimizer = Adam(dit.parameters(), lr=cfg["train_dit"]["lr"])
-    ldm = LatentDiffusion(
+    ldm = LatentDiffusionConditional(
         model=dit,
         autoencoder=vae,
         scheduler=scheduler,
@@ -64,11 +65,12 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
         dit.train()
         total_loss = []
 
-        for x0, _ in tqdm(dataloader, desc=f"Epoch: {epoch+1}/{cfg['train_dit']['epochs']}"):
+        for x0, class_label in tqdm(dataloader, desc=f"Epoch: {epoch+1}/{cfg['train_dit']['epochs']}"):
             x0 = x0.to(device)
+            class_label = class_label.to(device)
             optimizer.zero_grad()
             with autocast(device_type="cuda", dtype=torch.float16):
-                loss = ldm.compute_loss(x0)
+                loss = ldm.compute_loss(x0, class_label, cfg["train"]["p_uncond"])
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
@@ -84,4 +86,4 @@ if __name__ == "__main__":
     import os
     cfg = load_config("config.yaml")
     os.makedirs(cfg["paths"]["save_dir"], exist_ok=True)
-    train_dit(cfg, vae_path=cfg["paths"]["vae_ckpt"], save_path=cfg["paths"]["dit_ckpt"])
+    train_dit(cfg, vae_path=cfg["paths"]["vae_ckpt"], save_path=cfg["paths"]["dit_ckpt"]) # dit_cond_ckpt
