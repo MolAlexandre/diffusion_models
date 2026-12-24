@@ -1,11 +1,233 @@
 # Diffusion Models
 
-Implementation from scratch of DDPM, DDIM, Latent Diffusion (LDM), ControlNet, and DiT in PyTorch.  
-All models share a single configuration file (`config.yaml`) and a common noise scheduler.
+DDPM, DDIM, Latent Diffusion, ControlNet and DiT, implemented from scratch in PyTorch.
+Every model shares one `config.yaml`, one noise scheduler and, except for DiT, one U-Net. The default setup is MNIST at 32×32, small enough to train every part on a single GPU.
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/overview-dark.svg">
+  <img alt="How the modules build on each other" src="assets/schemas/overview-light.svg">
+</picture>
 
-## Architecture
+| Model | Works on | Denoiser | Parameters | Conditioning |
+|---|---|---|---|---|
+| DDPM | pixels, 1×32×32 | U-Net | 7.68 M | none |
+| Latent Diffusion | latents, 4×4×4 (VQ-VAE) | U-Net | 7.68 M | class or image |
+| ControlNet | pixels or latents | frozen U-Net + trained copy | 5.92 M trained | Canny edges |
+| DiT | latents, 4×8×8 (VAE) | transformer, 4 blocks | 4.97 M | class |
+
+DDIM is a sampler, not a model: it reuses any of these networks and needs far fewer steps.
+
+**How to read the diagrams.** Blue is convolution, orange is attention, teal changes the resolution, green is a linear layer, violet is conditioning, red starts at zero, grey has no spatial mixing. Hatched blocks are frozen. Shapes are channels × height × width.
+
+## DDPM
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/ddpm-train-dark.svg">
+  <img alt="DDPM training step" src="assets/schemas/ddpm-train-light.svg">
+</picture>
+
+One training step: pick a random time `t`, add the matching amount of noise in one jump, ask the network which noise was added. Sampling runs the chain backwards, 1000 network calls with the default schedule.
+
+Code: [`ddpm/noise_scheduler.py`](ddpm/noise_scheduler.py), [`ddpm/diffusion.py`](ddpm/diffusion.py).
+
+### The U-Net
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/unet-dark.svg">
+  <img alt="U-Net architecture" src="assets/schemas/unet-light.svg">
+</picture>
+
+The way down trades resolution for channels. The way up restores resolution, and each level concatenates the matching skip. The time embedding enters every residual block. Attention sits at the bottom only, where the map is 8×8 and costs 64 tokens.
+
+<details>
+<summary>Inside a ResNetBlock and an attention block</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/resblock-dark.svg">
+  <img alt="ResNetBlock" src="assets/schemas/resblock-light.svg">
+</picture>
+
+Time is added between the two convolutions, one value per channel.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/attnblock-dark.svg">
+  <img alt="Attention block" src="assets/schemas/attnblock-light.svg">
+</picture>
+
+</details>
+
+Code: [`ddpm/u_net.py`](ddpm/u_net.py).
+
+## DDIM
+
+Same trained network, different sampler. DDIM predicts the clean image at each step, then jumps directly to an earlier time. With `eta: 0.0` the path is deterministic, and the default is 100 steps instead of 1000.
+
+Code: [`ddim/`](ddim).
+
+## Latent Diffusion
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/ldm-dark.svg">
+  <img alt="Latent diffusion" src="assets/schemas/ldm-light.svg">
+</picture>
+
+The autoencoder is trained first, then frozen. Diffusion runs entirely between the encoder and the decoder, on 64 values instead of 1024. A class is added to the time embedding, an image is concatenated to the input.
+
+Code: [`stable_diffusion/latent_diffusion.py`](stable_diffusion/latent_diffusion.py), [`stable_diffusion/conditional/`](stable_diffusion/conditional).
+
+### Autoencoders
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/vae-dark.svg">
+  <img alt="VAE architecture" src="assets/schemas/vae-light.svg">
+</picture>
+
+The VAE outputs a mean and a variance per latent value. It reuses the U-Net blocks, without time and without skips.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/vqvae-dark.svg">
+  <img alt="Vector quantization" src="assets/schemas/vqvae-light.svg">
+</picture>
+
+The VQ-VAE replaces each latent vector with its nearest entry in a codebook. The straight-through trick copies the gradient across that choice.
+
+<details>
+<summary>How both are trained: four losses</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/ae-train-dark.svg">
+  <img alt="Autoencoder losses" src="assets/schemas/ae-train-light.svg">
+</picture>
+
+The discriminator only starts after `disc_start` steps, once reconstructions are already reasonable.
+
+</details>
+
+Code: [`stable_diffusion/autoencoder/`](stable_diffusion/autoencoder).
+
+### Classifier-free guidance
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/cfg-dark.svg">
+  <img alt="Classifier-free guidance" src="assets/schemas/cfg-light.svg">
+</picture>
+
+The class is dropped 10 % of the time during training, so one network learns both predictions. At sampling time, the gap between them is amplified.
+
+## ControlNet
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/controlnet-dark.svg">
+  <img alt="ControlNet architecture" src="assets/schemas/controlnet-light.svg">
+</picture>
+
+The base U-Net stays frozen. A trainable copy of its encoder reads the edges and corrects the skips and the bottleneck through convolutions initialized at zero, so training starts from the exact behaviour of the base model.
+
+Code: [`controlNet/controlnet.py`](controlNet/controlnet.py).
+
+## DiT
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/dit-dark.svg">
+  <img alt="Diffusion Transformer" src="assets/schemas/dit-light.svg">
+</picture>
+
+The latent is cut into 64 tokens and processed by a plain transformer. Time and class are summed into one vector `c`.
+
+<details>
+<summary>Inside a DiTBlock</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/schemas/ditblock-dark.svg">
+  <img alt="DiTBlock with adaLN-Zero" src="assets/schemas/ditblock-light.svg">
+</picture>
+
+`c` produces six vectors per block: a scale, a shift and a gate for each branch. The gates start at zero, so every block starts as the identity.
+
+</details>
+
+Code: [`dit/`](dit).
+
+## Usage
+
+**1. Train an autoencoder**
+```bash
+# KL autoencoder, used by DiT
+python -m stable_diffusion.train_vae
+
+# Vector-quantized autoencoder, used by LDM and latent ControlNet
+python -m stable_diffusion.train_vqvae
+```
+
+**2. Train DDPM / LDM**
+```bash
+# Pixel space
+python -m ddpm.train_ddpm
+
+# Latent space (requires a pretrained VQ-VAE)
+python -m stable_diffusion.train_ldm
+```
+
+**3. Sample DDPM / LDM**
+```bash
+python -m ddpm.ddpm_inference
+python -m stable_diffusion.inference
+```
+
+**4. Train ControlNet**
+```bash
+# On DDPM
+python -m controlNet.train_cnet_ddpm
+
+# On LDM (requires pretrained VQVAE + LDM)
+python -m controlNet.train_cnet_ldm
+```
+
+**5. Sample with ControlNet**
+```bash
+python -m controlNet.inference_cnet_ddpm
+python -m controlNet.inference_cnet_ldm
+```
+
+**6. Train DiT**
+```bash
+# Requires a pretrained VAE
+python -m dit.train_dit
+```
+
+**7. Sample with DiT**
+```bash
+# Unconditional
+python -m dit.inference_dit
+
+# Class-conditional with CFG
+python -m dit.inference_dit_cond
+```
+
+## Configuration
+
+All hyperparameters are centralized in `config.yaml`. Key sections:
+
+| Section | Controls |
+|---|---|
+| `data` | Dataset, image size, channels, batch size |
+| `scheduler` | Number of timesteps T, beta schedule bounds |
+| `ddim` | Number of DDIM steps, eta |
+| `unet` | Architecture: channels, attention, time embedding, conditioning |
+| `vqvae` | Autoencoder architecture and codebook parameters |
+| `controlnet` | Hint input channels, spatial downsampling factor |
+| `dit` | Transformer depth, heads, patch size, latent shape, class conditioning |
+| `loss` | Loss weights: LPIPS, pixel, codebook, adversarial, KL |
+| `train` | Epochs, learning rate, sampling frequency |
+| `train_dit` | Separate training schedule for the DiT |
+| `train_vqvae` | Separate training schedule for the autoencoder |
+| `paths` | Checkpoint paths for all models |
+
+Values that must remain consistent across sections are indicated by comments directly in the YAML  
+(e.g. `dit.ch_latent` must equal `vae.latent_ch`, and `dit.H_latent` / `dit.W_latent` must match the VAE downsampling factor).
+
+<details>
+<summary><b>File tree</b></summary>
 
 ```
 diffusion_models/
@@ -41,7 +263,7 @@ diffusion_models/
 │   └── inference_vqvae.py        # VQVAE reconstruction inference
 │
 ├── controlNet/
-│   ├── controlNet.py             # ControlNet: frozen UNet copy + zero-convolution injections
+│   ├── controlnet.py             # ControlNet: frozen UNet copy + zero-convolution injections
 │   ├── diffusion.py              # DDPMControlNet and LDMControlNet wrappers
 │   ├── train_cnet_ddpm.py        # ControlNet training on pixel-space DDPM
 │   ├── train_cnet_ldm.py         # ControlNet training on latent-space LDM
@@ -58,122 +280,7 @@ diffusion_models/
     └── inference_dit_cond.py     # Class-conditional sampling with CFG
 ```
 
----
-
-## Models
-
-### DDPM
-Denoising Diffusion Probabilistic Model trained directly in pixel space.  
-The U-Net predicts the noise added at each timestep `t` via a linear beta schedule.  
-Supports unconditional generation.
-
-### DDIM
-Deterministic sampler built on top of the same U-Net and noise scheduler as DDPM.  
-Reduces the number of denoising steps from `T` (typically 1000) down to `num_steps` (e.g. 100)  
-by skipping timesteps. Setting `eta: 0.0` gives fully deterministic trajectories.
-
-### Latent Diffusion Model (LDM)
-The diffusion process runs in the compressed latent space of a pretrained autoencoder.  
-Two autoencoders are available: VAE (continuous latents, KL regularization) and VQVAE (discrete codebook).  
-Both are trained with a combination of pixel reconstruction loss, LPIPS perceptual loss, and a PatchGAN adversarial loss.  
-The U-Net then learns to denoise in latent space, which significantly reduces compute compared to pixel-space diffusion.  
-Supports unconditional generation, class conditioning (`num_classes`), and semantic synthesis (`img_cond`).
-
-### ControlNet
-Spatial conditioning extension compatible with both DDPM and LDM.  
-A trainable copy of the frozen U-Net encoder processes the hint image (Canny edges)  
-and injects residuals into the frozen decoder via zero-initialized convolutions.  
-Only the ControlNet branch is trained; the base U-Net weights remain fixed.
-
-### DiT (Diffusion Transformer)
-Transformer-based denoising model operating in the latent space of a pretrained VAE.  
-The latent is split into patches via a `Conv2d` projection, then processed by a sequence of DiTBlocks.  
-Each block uses **adaLN-Zero** conditioning: scale, shift, and gate parameters are predicted from the condition vector  
-and zero-initialized so every block starts as an identity.  
-Positional information is injected via a fixed 2D sin-cos embedding (non-learnable).  
-Supports both **unconditional generation** (`use_class: false`) and **class-conditional generation** (`use_class: true`)  
-with Classifier-Free Guidance (CFG): the class label is summed to the time embedding and randomly dropped  
-during training (`p_uncond`) to enable guidance scale control at inference.
-
----
-
-## Configuration
-
-All hyperparameters are centralized in `config.yaml`. Key sections:
-
-| Section | Controls |
-|---|---|
-| `data` | Dataset, image size, channels, batch size |
-| `scheduler` | Number of timesteps T, beta schedule bounds |
-| `ddim` | Number of DDIM steps, eta |
-| `unet` | Architecture: channels, attention, time embedding, conditioning |
-| `vqvae` | Autoencoder architecture and codebook parameters |
-| `controlnet` | Hint input channels, spatial downsampling factor |
-| `dit` | Transformer depth, heads, patch size, latent shape, class conditioning |
-| `loss` | Loss weights: LPIPS, pixel, codebook, adversarial, KL |
-| `train` | Epochs, learning rate, sampling frequency |
-| `train_dit` | Separate training schedule for the DiT |
-| `train_vqvae` | Separate training schedule for the autoencoder |
-| `paths` | Checkpoint paths for all models |
-
-Values that must remain consistent across sections are indicated by comments directly in the YAML  
-(e.g. `dit.ch_latent` must equal `vae.latent_ch`, and `dit.H_latent` / `dit.W_latent` must match the VAE downsampling factor).
-
----
-
-## Usage
-
-**1. Train the autoencoder**
-```bash
-python stable_diffusion/train_vae.py
-```
-
-**2. Train DDPM / LDM**
-```bash
-# Pixel space
-python ddpm/train_ddpm.py
-
-# Latent space (requires pretrained VAE/VQVAE)
-python stable_diffusion/train_ldm.py
-```
-
-**3. Sample DDPM / LDM**
-```bash
-python ddpm/ddpm_inference.py
-python stable_diffusion/inference.py
-```
-
-**4. Train ControlNet**
-```bash
-# On DDPM
-python controlNet/train_cnet_ddpm.py
-
-# On LDM (requires pretrained VQVAE + LDM)
-python controlNet/train_cnet_ldm.py
-```
-
-**5. Sample with ControlNet**
-```bash
-python controlNet/inference_cnet_ddpm.py
-python controlNet/inference_cnet_ldm.py
-```
-
-**6. Train DiT**
-```bash
-# Requires a pretrained VAE
-python dit/train_dit.py
-```
-
-**7. Sample with DiT**
-```bash
-# Unconditional
-python dit/inference_dit.py
-
-# Class-conditional with CFG
-python dit/inference_dit_cond.py
-```
-
----
+</details>
 
 ## Dependencies
 
@@ -185,8 +292,6 @@ pyyaml
 opencv-python
 numpy
 ```
-
----
 
 ## References
 
