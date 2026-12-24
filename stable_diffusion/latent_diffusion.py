@@ -65,7 +65,7 @@ class LatentDiffusion(nn.Module):
             t = torch.full((n_samples,), timesteps[i], device=self.device, dtype=torch.long)
             t_prev = torch.full((n_samples,), timesteps[i+1] if i+1 < len(timesteps) else 0, device=self.device, dtype=torch.long)
             pred_noise = self.model(z, t)
-            z = ddim_scheduler.ddim_step(t, t_prev, z, pred_noise, eta)
+            z = ddim_scheduler.ddim_step(t, t_prev, z, pred_noise, eta, clip=False)
 
         images = self.autoencoder.decode(z)
         return ((images.clamp(-1, 1) + 1) / 2).cpu()
