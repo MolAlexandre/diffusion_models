@@ -4,7 +4,7 @@ import torch.nn.functional as F
 
 from stable_diffusion.autoencoder.vqvae import VQVAE
 from stable_diffusion.autoencoder.discriminator import PatchGANDiscriminator
-from stable_diffusion.autoencoder.lpips import LPIPS
+from stable_diffusion.autoencoder.lpips import load_lpips
 from config_loader import load_config
 from dataset import get_dataloader
 from torch.optim import Adam
@@ -52,7 +52,7 @@ def train_vqvae(cfg: dict, resume_from: str = None, save_path: str = "vqvae.pth"
         beta=cfg["vqvae"]["beta"],
     ).to(device)
     discriminator = PatchGANDiscriminator(img_ch=cfg["discriminator"]["img_ch"]).to(device)
-    lpips = LPIPS().eval().to(device)  # s'entraîne pas
+    lpips = load_lpips(cfg["paths"]["lpips_lin"]).to(device)  # s'entraîne pas
 
     optimizer_vqvae = Adam(vqvae.parameters(), lr=cfg["train_vqvae"]["lr"], betas=(0.5, 0.999))
     optimizer_discriminator = Adam(discriminator.parameters(), lr=cfg["train_vqvae"]["lr"], betas=(0.5, 0.999))

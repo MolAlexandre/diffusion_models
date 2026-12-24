@@ -95,3 +95,30 @@ class LPIPS(nn.Module):
                self.lin4(diff4).mean([2, 3]))
 
         return res
+
+def load_lpips(lin_path: str) -> LPIPS:
+    """
+    LPIPS avec les poids publiés des convolutions 1×1, appris sur des choix humains.
+    Fichier attendu : lpips/weights/v0.1/vgg.pth du repo richzhang/PerceptualSimilarity
+    (lin0.model.1.weight … lin4.model.1.weight, 1 472 nombres), copié dans lin_path.
+    """
+    lpips = LPIPS()
+    lins = [lpips.lin0, lpips.lin1, lpips.lin2, lpips.lin3, lpips.lin4]
+    try:
+        published = torch.load(lin_path, map_location="cpu", weights_only=True)
+        weights = [published[f"lin{i}.model.1.weight"] for i in range(5)]  # (1, C, 1, 1)
+        print(f"Poids LPIPS chargés : {lin_path}")
+    except FileNotFoundError:
+        # Tirés au hasard, la moitié des poids seraient négatifs : une différence ferait baisser la perte.
+        # 1/5 : la moyenne des cinq étages, sans préférer aucun canal
+        weights = [torch.full_like(lin.layer[1].weight, 1 / 5) for lin in lins]
+        print(f"Poids LPIPS introuvables : {lin_path}, tous les canaux comptent autant "
+              "(fichier à prendre dans richzhang/PerceptualSimilarity, lpips/weights/v0.1/vgg.pth)")
+
+    for lin, w in zip(lins, weights):
+        if (w < 0).any():
+            raise ValueError(f"Poids LPIPS négatifs dans {lin_path} : ce n'est pas le fichier attendu")
+        lin.layer[1].load_state_dict({"weight": w})  # vérifie aussi la forme
+    for param in lpips.parameters():
+        param.requires_grad = False
+    return lpips.eval()  # eval : le dropout ne sert qu'à apprendre ces poids
