@@ -47,6 +47,7 @@ def inference_ddpm_cnet(cfg: dict, cnet_ckpt: str, n_samples: int = 8):
     dataloader = get_dataloader(cfg["data"])
     x0, labels = next(iter(dataloader))
     x0 = x0[:n_samples].to(device)
+    n_samples = len(x0)  # moins d'images si le batch est plus petit
 
     with torch.no_grad():
         hint = canny_filter(x0)   # [n_samples, 1, H, W]

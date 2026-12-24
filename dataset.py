@@ -1,7 +1,8 @@
 import torch
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 import torchvision
 import torchvision.transforms as T
+from video.moving_mnist import MovingMNISTFrames
 
 
 def get_transforms(img_size: int, img_channels: int) -> T.Compose:
@@ -21,6 +22,7 @@ def get_dataloader(cfg: dict) -> DataLoader:
     cfg est un dict, typiquement cfg["data"] venant de config.yaml.
     Keys attendues:
       - dataset, data_dir, img_size, img_channels, batch_size, num_workers
+      - max_batches (optionnel) : ne garde que les premiers batches
     """
     transforms = get_transforms(cfg["img_size"], cfg["img_channels"])
 
@@ -36,6 +38,10 @@ def get_dataloader(cfg: dict) -> DataLoader:
         dataset = torchvision.datasets.CelebA(
             root=cfg["data_dir"], split="train", download=True, transform=transforms
         )
+    elif cfg["dataset"] == "MovingMNIST":  # images isolées des vidéos de video/moving_mnist.py
+        dataset = MovingMNISTFrames(
+            cfg["data_dir"], img_size=cfg["img_size"], num_digits=cfg.get("num_digits", 2)
+        )
     elif cfg["dataset"] == "custom":
         dataset = torchvision.datasets.ImageFolder(
             root=cfg["data_dir"], transform=transforms
@@ -43,11 +49,15 @@ def get_dataloader(cfg: dict) -> DataLoader:
     else:
         raise ValueError(f"Dataset inconnu : {cfg['dataset']}")
 
+    if cfg.get("max_batches"):
+        n_images = min(len(dataset), cfg["max_batches"] * cfg["batch_size"])
+        dataset = Subset(dataset, range(n_images))
+
     return DataLoader(
         dataset,
         batch_size=cfg["batch_size"],
         shuffle=True,
         num_workers=cfg["num_workers"],
-        pin_memory=True,
+        pin_memory=torch.cuda.is_available(),
         drop_last=True,
     )

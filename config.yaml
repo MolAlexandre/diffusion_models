@@ -1,4 +1,5 @@
 device: "cuda"
+test_cpu: false         # true → essai rapide sur CPU : 1 époque, 2 petits batches, 10 pas de génération, poids dans save_model/test_cpu
 seed: 42
 mode: "ldm"      # "ddpm" → pixel space  |  "ldm" → espace latent
 
@@ -100,6 +101,186 @@ train_vae:
   lr: 0.0004
   disc_start: 1500
 
+text_encoder:             # partagé par tous les modèles texte → image
+  max_len: 16             # tokens par légende, 77 pour CLIP
+  dim: 256                # ViT-L/14 : 768
+  num_layers: 4           # ViT-L/14 : 12
+  num_heads: 4            # ViT-L/14 : 12
+  proj_dim: null          # projection du vecteur global, null = aucune
+  freeze: false           # true avec des poids publiés | false : il apprend avec le modèle d'images
+  clip_dir: null          # dossier local de poids publiés (vocab.json, merges.txt, model.safetensors) : leurs tailles remplacent celles-ci
+  clip_name: "vit_l_14"
+
+unet_text:                # le U-Net de Stable Diffusion | en commentaire : les tailles de SD 1.5
+  model_ch: 128           # 320
+  channel_mult: [1, 2, 2] # [1, 2, 4, 4]
+  depths: [1, 1, 0]       # [1, 1, 1, 0] : blocs transformer par étage, 0 = aucun
+  mid_depth: 1            # 1
+  num_res_blocks: 2       # 2
+  num_heads: 8            # 8
+  groups: 32              # 32
+  use_checkpoint: false   # true : recalcule les activations au retour, un gros modèle tient en mémoire
+
+train_text2img:
+  epochs: 20
+  lr: 0.0001
+  accum_steps: 1          # 4 → batch effectif 4 fois plus grand, à mémoire égale
+  grad_clip: 1.0
+  ema_decay: 0.999
+  p_uncond: 0.1           # légendes vidées, pour le CFG
+
+sample_text2img:
+  mode: "text2img"        # "text2img" | "img2img" | "inpaint"
+  prompts: ["a handwritten three", "the digit seven", "a drawing of the number eight"]
+  negative_prompt: ""     # ex: "the digit three" pour s'en éloigner
+  guidance_scale: 4.0     # 1.0 = sans CFG | 7.5 dans Stable Diffusion
+  num_steps: 50
+  eta: 0.0
+  strength: 0.75          # img2img : 0 = image inchangée | 1 = presque tout refaire
+  n_per_prompt: 8
+  use_lora: false         # true : ajoute les poids de lora_ckpt | finir alors les prompts par "in sks style"
+  lora_scale: 1.0
+
+train_lora:               # un style ou un sous-ensemble, appris en quelques images par-dessus text2img
+  rank: 4
+  style: "bold"           # "bold" (trait épais) | "slanted" (penché) | "none"
+  digits: null            # null = tous | ex: [3]
+  n_images: 64
+  batch_size: 16
+  epochs: 4
+  steps_per_epoch: 250
+  lr: 0.0005
+  accum_steps: 1
+  grad_clip: 1.0
+  p_uncond: 0.1
+
+text_encoder_2:           # le second text encoder de SDXL, mêmes clés que text_encoder
+  max_len: 16             # 77 : le même que text_encoder, leurs sorties sont mises bout à bout
+  dim: 384                # OpenCLIP bigG : 1280
+  num_layers: 6           # 32
+  num_heads: 6            # 20
+  proj_dim: 384           # 1280 : le vecteur global, ajouté au temps
+  freeze: false
+  clip_dir: null
+  clip_name: "big_g_14"
+
+unet_sdxl:                # le même U-Net, d'autres réglages | en commentaire : les tailles de SDXL
+  model_ch: 128           # 320
+  channel_mult: [1, 2, 2] # [1, 2, 4]
+  depths: [0, 2, 4]       # [0, 2, 10] : aucune attention en haut, presque tout en bas
+  mid_depth: 4            # 10
+  num_res_blocks: 2       # 2
+  head_dim: 64            # 64 : le nombre de têtes suit les canaux
+  groups: 32              # 32
+  use_checkpoint: false   # true : recalcule les activations au retour, un gros modèle tient en mémoire
+
+train_sdxl:
+  epochs: 20
+  lr: 0.0001
+  accum_steps: 1
+  grad_clip: 1.0
+  ema_decay: 0.999
+  p_uncond: 0.1
+  micro_dim: 256          # encodage de chacun des six nombres (tailles et cadrage)
+
+latent_scale:             # 1 / écart-type du latent, pour LDM, DiT et ControlNet (les autres modèles le mesurent seuls)
+  vae: 1.0                # 1.0 = aucune mise à l'échelle | mesuré par : python -m stable_diffusion.utils.latent_scale
+  vqvae: 1.0              # à fixer AVANT d'entraîner : les mêmes valeurs servent à générer
+
+ema:                      # moyenne glissante des poids, pour train_ldm, train_ldm_cond et train_dit
+  use: false
+  decay: 0.9999
+
+samplers:
+  num_steps: 20           # DDIM, Euler, Heun et DPM-Solver++ ; DDPM et la SDE descendent les T niveaux
+  langevin_steps: 0       # correcteur de Langevin de la SDE : nombre de pas à chaque niveau
+  snr: 0.16               # taille d'un pas de Langevin
+
+rectified_flow:
+  model: "dit"            # "dit" | "unet", réglés dans leurs sections
+  space: "latent"         # "latent" (VAE) | "pixel"
+  pixel_patch: 4          # patch du DiT en pixels : 32×32 → 64 tokens
+  num_classes: 10
+  shift: 1.0              # 3.0 dans SD3 en 1024×1024 : plus l'image est grande, plus il faut de bruit
+  num_steps: 28
+  guidance_scale: 4.0
+  epochs: 20
+  batch_size: 256
+  lr: 0.0002
+  p_uncond: 0.1
+  grad_clip: 1.0
+  ema_decay: 0.9999
+
+mmdit:                    # par défaut SD3 | façon FLUX : num_double 4, num_single 8, pos_embed "rope"
+  embed_dim: 384          # SD3 : 64 × profondeur, soit 1536 (medium) ou 2432 (8B) | FLUX.1 : 3072
+  num_double: 6           # SD3 : 24 ou 38 | FLUX.1 : 19
+  num_single: 0           # SD3 : 0 | FLUX.1 : 38
+  num_heads: 6            # SD3 : = profondeur | FLUX.1 : 24
+  H_latent: 8             # img_size / facteur du VAE
+  W_latent: 8
+  patch_h: 1              # 2 dans SD3 et FLUX
+  patch_w: 1
+  ch_latent: 4            # 16 dans SD3 et FLUX
+  embed_time: 256
+  pos_embed: "sincos"     # "sincos" | "learned" | "rope"
+  axes_dim: [8, 28, 28]   # pour rope, somme = embed_dim / num_heads | FLUX.1 : [16, 56, 56]
+  use_checkpoint: false   # true : recalcule les activations au retour, un gros modèle tient en mémoire
+
+train_mmdit:              # rectified flow
+  epochs: 50
+  batch_size: 256
+  lr: 0.0001
+  shift: 1.0              # décalage k des timesteps | 3.0 pour des images 1024×1024
+  accum_steps: 1          # 4 → batch effectif 4 fois plus grand, à mémoire égale
+  grad_clip: 1.0
+  ema_decay: 0.999
+  p_uncond: 0.1           # légendes vidées, pour le CFG
+
+video:                    # Moving MNIST, calculé à partir de MNIST
+  img_size: 64
+  num_frames: 16
+  num_digits: 2           # chiffres par vidéo
+  num_videos: 60000       # vidéos différentes par époque
+
+latte:                    # Latte-S/2 | Latte-XL/2 : 1152, 28 blocs, 16 têtes
+  embed_dim: 384
+  num_blocks: 12          # la moitié pour l'espace, la moitié pour le temps
+  num_heads: 6
+  H_latent: 16            # video.img_size / facteur du VAE
+  W_latent: 16
+  patch_h: 2
+  patch_w: 2
+  ch_latent: 4
+  embed_time: 256
+  num_classes: 10         # null = non-conditionnel
+  use_checkpoint: false
+
+train_latte:
+  epochs: 20
+  batch_size: 32
+  num_images: 8           # images isolées ajoutées à chaque clip | 0 = vidéos seules
+  lr: 0.0001
+  accum_steps: 1
+  grad_clip: 1.0
+  ema_decay: 0.999
+  p_uncond: 0.1
+
+video_unet:               # le U-Net d'images que l'on prolonge dans le temps
+  in_ch: 4                # = vae.latent_ch
+  out_ch: 4
+  channels: [128, 256, 384]
+  has_attn: [false, true]
+  dim_time: 256
+  groups: 8
+
+train_video_unet:
+  epochs: 10              # pour chacune des deux étapes : images, puis vidéos
+  batch_size: 16          # en vidéos ; l'étape images prend batch_size × num_frames images
+  lr: 0.0001
+  freeze_unet: true       # false : le U-Net d'images s'affine aussi, comme dans Stable Video Diffusion
+  grad_clip: 1.0
+  ema_decay: 0.999
+
 paths:
   save_dir: "save_model"
   ddpm_ckpt: "save_model/ddpm.pth"
@@ -111,3 +292,13 @@ paths:
   vae_ckpt: "save_model/vae_small.pth"
   dit_ckpt: "save_model/dit.pth"
   dit_cond_ckpt : "save_model/dit_cond.pth"
+  text2img_ckpt: "save_model/text2img.pth"
+  lora_ckpt: "save_model/lora.pth"
+  sdxl_ckpt: "save_model/sdxl.pth"
+  rf_ckpt: "save_model/rf.pth"
+  lpips_lin: "save_model/lpips_vgg.pth"   # poids publiés de LPIPS, facultatifs
+  mmdit_ckpt: "save_model/mmdit.pth"
+  vae_video_ckpt: "save_model/vae_video.pth"
+  latte_ckpt: "save_model/latte.pth"
+  video_unet_image_ckpt: "save_model/video_unet_image.pth"
+  video_unet_ckpt: "save_model/video_unet.pth"
