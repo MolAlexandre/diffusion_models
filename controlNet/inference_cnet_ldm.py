@@ -6,41 +6,40 @@ from stable_diffusion.autoencoder.vqvae import VQVAE
 from controlNet.controlnet import ControlNet
 from controlNet.diffusion import LDMControlNet
 from stable_diffusion.utils.filters import canny_filter
-from config import LDM_MNIST
+from config_loader import load_config
 from dataset import get_dataloader
 import os
 from datetime import datetime
 
 
-def inference_ldm_cnet(cnet_ckpt: str, vqvae_path: str, n_samples: int = 8):
-    cfg = LDM_MNIST
-    device = cfg.device
+def inference_ldm_cnet(cfg: dict, cnet_ckpt: str, vqvae_path: str, n_samples: int = 8):
+    device = cfg["device"]
 
     vqvae = VQVAE(
-        img_ch=cfg.vqvae.img_ch, latent_ch=cfg.vqvae.latent_ch, 
-        channels=cfg.vqvae.channels, has_attn=cfg.vqvae.has_attn,
-        groups=cfg.vqvae.groups, codebook_size=cfg.vqvae.codebook_size,
-        embedding_dim=cfg.vqvae.embedding_dim, beta=cfg.vqvae.beta,
+        img_ch=cfg["vqvae"]["img_ch"], latent_ch=cfg["vqvae"]["latent_ch"], 
+        channels=cfg["vqvae"]["channels"], has_attn=cfg["vqvae"]["has_attn"],
+        groups=cfg["vqvae"]["groups"], codebook_size=cfg["vqvae"]["codebook_size"],
+        embedding_dim=cfg["vqvae"]["embedding_dim"], beta=cfg["vqvae"]["beta"],
     ).to(device)
     vqvae.load_state_dict(torch.load(vqvae_path, map_location=device))
     vqvae.eval()
 
     unet = UNet(
-        in_ch=cfg.unet.in_ch, out_ch=cfg.unet.out_ch,
-        channels=cfg.unet.channels, has_attn=cfg.unet.has_attn,
-        dim_time=cfg.unet.dim_time, groups=cfg.unet.groups,
+        in_ch=cfg["unet"]["in_ch"], out_ch=cfg["unet"]["out_ch"],
+        channels=cfg["unet"]["channels"], has_attn=cfg["unet"]["has_attn"],
+        dim_time=cfg["unet"]["dim_time"], groups=cfg["unet"]["groups"],
     ).to(device)
 
     scheduler = NoiseScheduler(
-        T=cfg.scheduler.T,
-        beta_start=cfg.scheduler.beta_start,
-        beta_end=cfg.scheduler.beta_end,
+        T=cfg["scheduler"]["T"],
+        beta_start=cfg["scheduler"]["beta_start"],
+        beta_end=cfg["scheduler"]["beta_end"],
         device=device
     )
 
-    factor = 2 ** (len(cfg.vqvae.channels) - 1)
+    factor = 2 ** (len(cfg["vqvae"]["channels"]) - 1)
     cnet = ControlNet(
-        cnet_in_ch=cfg.vqvae.img_ch,
+        cnet_in_ch=cfg["vqvae"]["img_ch"],
         unet=unet,
         model_ckpt=None,
         device=device,
@@ -51,8 +50,7 @@ def inference_ldm_cnet(cnet_ckpt: str, vqvae_path: str, n_samples: int = 8):
 
     ldm_cnet = LDMControlNet(model=cnet, autoencoder=vqvae, scheduler=scheduler, device=device)
 
-    cfg.data.num_workers = 0
-    dataloader = get_dataloader(cfg.data)
+    dataloader = get_dataloader({**cfg["data"], "num_workers": 0})
     x0, _ = next(iter(dataloader))
     x0 = x0[:n_samples].to(device)
 
@@ -60,7 +58,7 @@ def inference_ldm_cnet(cnet_ckpt: str, vqvae_path: str, n_samples: int = 8):
         hint = canny_filter(x0)
 
     # latent_shape = (embedding_dim, img_size // factor, img_size // factor)
-    latent_shape = (cfg.vqvae.embedding_dim, cfg.data.img_size // factor, cfg.data.img_size // factor)
+    latent_shape = (cfg["vqvae"]["embedding_dim"], cfg["data"]["img_size"] // factor, cfg["data"]["img_size"] // factor)
 
     generated = ldm_cnet.sample(n_samples=n_samples, latent_shape=latent_shape, hint=hint)
 
@@ -75,8 +73,10 @@ def inference_ldm_cnet(cnet_ckpt: str, vqvae_path: str, n_samples: int = 8):
 
 
 if __name__ == "__main__":
+    cfg = load_config("config.yaml")
     inference_ldm_cnet(
-        cnet_ckpt="save_model/cnet_ldm.pth",
-        vqvae_path="save_model/vqvae.pth",
+        cfg,
+        cnet_ckpt=cfg["paths"]["cnet_ldm_ckpt"],
+        vqvae_path=cfg["paths"]["vqvae_ckpt"],
         n_samples=8
     )

@@ -33,6 +33,10 @@ class ControlNet(nn.Module):
         self.cnet_downs = copy.deepcopy(self.freezed_unet.downs)
         self.cnet_bottleneck = copy.deepcopy(self.freezed_unet.bottleneck)
 
+        # deepcopy recopie aussi requires_grad=False : on dégèle la copie, sinon elle n'apprend jamais
+        for m in (self.cnet_init_conv, self.cnet_time_mlp, self.cnet_downs, self.cnet_bottleneck):
+            m.requires_grad_(True)
+
         # Hint encoder
         base_ch = 16
         factor = down_sample_factor
@@ -110,7 +114,7 @@ class ControlNet(nn.Module):
         skips_unet = []
         for i, down in enumerate(self.freezed_unet.downs):
             x, skip = down(x, t_emb)
-            skips_unet.append(skip + control_scale * skips_cnet[i].detach())
+            skips_unet.append(skip + control_scale * skips_cnet[i])
 
         # Bottleneck avec injections
         x = self.freezed_unet.bottleneck.resnet_1(x, t_emb)
