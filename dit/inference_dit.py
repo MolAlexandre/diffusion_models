@@ -1,6 +1,7 @@
 import torch
 import torchvision.utils as vutils
 from stable_diffusion.autoencoder.vae import VAE
+from stable_diffusion.utils.latent_scale import ScaledAutoencoder
 from stable_diffusion.latent_diffusion import LatentDiffusion
 from dit.DiT import DiT
 from ddpm.noise_scheduler import NoiseScheduler
@@ -21,6 +22,7 @@ def inference(cfg: dict, vae_path: str, ldm_path: str, n_samples: int = 8, use_d
     ).to(device)
     vae.load_state_dict(torch.load(vae_path, map_location=device))
     vae.eval()
+    vae = ScaledAutoencoder(vae, cfg["latent_scale"]["vae"])
 
     model = DiT(
         embed_dim = cfg["dit"]["embed_dim"],

@@ -7,6 +7,8 @@ from config_loader import load_config
 from ddpm.noise_scheduler import NoiseScheduler
 from dataset import get_dataloader
 from stable_diffusion.autoencoder.vae import VAE
+from stable_diffusion.utils.ema import EMA
+from stable_diffusion.utils.latent_scale import ScaledAutoencoder
 from tqdm import tqdm
 from torch.amp import autocast, GradScaler
 
@@ -27,6 +29,7 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
     vae.eval()
     for p in vae.parameters():
         p.requires_grad = False
+    vae = ScaledAutoencoder(vae, cfg["latent_scale"]["vae"])
 
     dataloader = get_dataloader(cfg["data"])
 
@@ -51,6 +54,7 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
         device=device,
     )
 
+    ema = EMA(dit, cfg["ema"]["decay"]) if cfg["ema"]["use"] else None
     optimizer = Adam(dit.parameters(), lr=cfg["train_dit"]["lr"])
     ldm = LatentDiffusionConditional(
         model=dit,
@@ -74,11 +78,14 @@ def train_dit(cfg: dict, vae_path: str, save_path: str = "ldm.pth"):
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
+            if ema is not None:
+                ema.update()
             total_loss.append(loss.item())
 
         print(f"Epoch {epoch+1} | DiT loss: {sum(total_loss)/len(total_loss):.4f}")
 
-    torch.save(dit.state_dict(), save_path)
+    weights = ema.state_dict() if ema is not None else dit.state_dict()  # même format dans les deux cas
+    torch.save(weights, save_path)
     print(f"Poids ldm DiT sauvegardés : {save_path}")
 
 

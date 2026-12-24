@@ -29,7 +29,7 @@ class DiTBlock(nn.Module):
         gamma1, beta1, alpha1, gamma2, beta2, alpha2 = self.adaLN_mlp(condition).unsqueeze(1).chunk(6, dim=-1) # [B, 1, D] chacun
         # x : [B, N, D]
         x_norm1 = (1 + gamma1) * self.norm1(x) + beta1
-        attn_out, _ = self.attn(x_norm1, x_norm1, x_norm1)
+        attn_out, _ = self.attn(x_norm1, x_norm1, x_norm1, need_weights=False)  # sans les poids : attention rapide sur GPU
         x = x + alpha1 * attn_out
 
         x_norm2 = (1 + gamma2) * self.norm2(x) + beta2

@@ -6,6 +6,7 @@ from dataset import get_dataloader
 from ddpm.noise_scheduler import NoiseScheduler
 from ddpm.u_net import UNet
 from stable_diffusion.autoencoder.vqvae import VQVAE
+from stable_diffusion.utils.latent_scale import ScaledAutoencoder
 from controlNet.controlnet import ControlNet
 from controlNet.diffusion import LDMControlNet
 from stable_diffusion.utils.filters import canny_filter
@@ -27,6 +28,7 @@ def train_ldm_cnet(cfg: dict, unet_ckpt: str, vqvae_path: str, save_path: str = 
     vqvae.eval()
     for p in vqvae.parameters():
         p.requires_grad_(False)
+    vqvae = ScaledAutoencoder(vqvae, cfg["latent_scale"]["vqvae"])
 
     unet = UNet(
         in_ch=cfg["unet"]["in_ch"], out_ch=cfg["unet"]["out_ch"],

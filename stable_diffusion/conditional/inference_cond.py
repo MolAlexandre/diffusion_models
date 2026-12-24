@@ -1,6 +1,7 @@
 import torch
 import torchvision.utils as vutils
 from stable_diffusion.autoencoder.vqvae import VQVAE
+from stable_diffusion.utils.latent_scale import ScaledAutoencoder
 from stable_diffusion.conditional.latent_diffusion_cond import LatentDiffusionConditional
 from stable_diffusion.conditional.u_net_cond import UNetConditional
 from ddpm.noise_scheduler import NoiseScheduler
@@ -31,6 +32,7 @@ def inference_conditional(
     ).to(device)
     vqvae.load_state_dict(torch.load(vqvae_path, map_location=device))
     vqvae.eval()
+    vqvae = ScaledAutoencoder(vqvae, cfg["latent_scale"]["vqvae"])
 
     model = UNetConditional(
         in_ch=cfg["unet"]["in_ch"],

@@ -115,3 +115,10 @@ class VAE(nn.Module):
     def forward(self,x:torch.Tensor):
         z, mu, log_var = self.encode(x)
         return self.decode(z), mu, log_var
+
+
+def load_vae(cfg: dict, vae_path: str) -> VAE:
+    """VAE déjà entraîné et gelé : la diffusion se fait dans son latent."""
+    vae = VAE(**cfg["vae"]).to(cfg["device"])
+    vae.load_state_dict(torch.load(vae_path, map_location=cfg["device"]))
+    return vae.eval().requires_grad_(False)

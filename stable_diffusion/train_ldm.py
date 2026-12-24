@@ -7,6 +7,8 @@ from dataset import get_dataloader
 from stable_diffusion.latent_diffusion import LatentDiffusion
 from stable_diffusion.autoencoder.vqvae import VQVAE
 from stable_diffusion.autoencoder.vae import VAE
+from stable_diffusion.utils.ema import EMA
+from stable_diffusion.utils.latent_scale import ScaledAutoencoder
 from tqdm import tqdm
 
 def train_ldm(cfg: dict, vqvae_path: str, save_path: str = "ldm.pth"):
@@ -28,6 +30,7 @@ def train_ldm(cfg: dict, vqvae_path: str, save_path: str = "ldm.pth"):
     vqvae.eval()
     for p in vqvae.parameters():
         p.requires_grad = False
+    vqvae = ScaledAutoencoder(vqvae, cfg["latent_scale"]["vqvae"])
 
     dataloader = get_dataloader(cfg["data"])
 
@@ -49,6 +52,7 @@ def train_ldm(cfg: dict, vqvae_path: str, save_path: str = "ldm.pth"):
         device=device,
     )
 
+    ema = EMA(model, cfg["ema"]["decay"]) if cfg["ema"]["use"] else None
     optimizer = Adam(model.parameters(), lr=cfg["train"]["lr"])
     ldm = LatentDiffusion(
         model=model,
@@ -67,11 +71,14 @@ def train_ldm(cfg: dict, vqvae_path: str, save_path: str = "ldm.pth"):
             loss = ldm.compute_loss(x0)
             loss.backward()
             optimizer.step()
+            if ema is not None:
+                ema.update()
             total_loss.append(loss.item())
 
         print(f"Epoch {epoch+1} | LDM loss: {sum(total_loss)/len(total_loss):.4f}")
 
-    torch.save(model.state_dict(), save_path)
+    weights = ema.state_dict() if ema is not None else model.state_dict()  # même format dans les deux cas
+    torch.save(weights, save_path)
     print(f"Poids ldm Unet sauvegardés : {save_path}")
 
 

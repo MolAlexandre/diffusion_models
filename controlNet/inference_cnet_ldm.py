@@ -3,6 +3,7 @@ import torchvision.utils as vutils
 from ddpm.u_net import UNet
 from ddpm.noise_scheduler import NoiseScheduler
 from stable_diffusion.autoencoder.vqvae import VQVAE
+from stable_diffusion.utils.latent_scale import ScaledAutoencoder
 from controlNet.controlnet import ControlNet
 from controlNet.diffusion import LDMControlNet
 from stable_diffusion.utils.filters import canny_filter
@@ -23,6 +24,7 @@ def inference_ldm_cnet(cfg: dict, cnet_ckpt: str, vqvae_path: str, n_samples: in
     ).to(device)
     vqvae.load_state_dict(torch.load(vqvae_path, map_location=device))
     vqvae.eval()
+    vqvae = ScaledAutoencoder(vqvae, cfg["latent_scale"]["vqvae"])
 
     unet = UNet(
         in_ch=cfg["unet"]["in_ch"], out_ch=cfg["unet"]["out_ch"],
@@ -53,6 +55,7 @@ def inference_ldm_cnet(cfg: dict, cnet_ckpt: str, vqvae_path: str, n_samples: in
     dataloader = get_dataloader({**cfg["data"], "num_workers": 0})
     x0, _ = next(iter(dataloader))
     x0 = x0[:n_samples].to(device)
+    n_samples = len(x0)  # moins d'images si le batch est plus petit
 
     with torch.no_grad():
         hint = canny_filter(x0)
