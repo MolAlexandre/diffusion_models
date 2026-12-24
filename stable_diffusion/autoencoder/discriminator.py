@@ -9,7 +9,6 @@ class PatchGANDiscriminator(nn.Module):
                  strides:list = [2, 2, 2, 1],
                  paddings:list = [1, 1, 1, 1]):
         super().__init__()
-        self._init_weights()
         self.img_ch = img_ch
         self.first_layer = nn.Sequential(
             nn.Conv2d(img_ch,channels[0],kernels[0],stride=strides[0],padding=paddings[0], bias=True),
@@ -28,6 +27,7 @@ class PatchGANDiscriminator(nn.Module):
         self.last_layer = nn.Sequential(
             nn.Conv2d(channels[-1], out_channels=1,kernel_size=4,stride=1,padding=1, bias=True), # logits bruts
         )
+        self._init_weights()    # une fois les couches créées
 
     def _init_weights(self):
         for m in self.modules():

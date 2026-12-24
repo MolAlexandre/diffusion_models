@@ -36,8 +36,8 @@ def train_vae(cfg: dict, resume_from: str = None, save_path: str = "vae.pth"):
     discriminator = PatchGANDiscriminator(img_ch=cfg["discriminator"]["img_ch"]).to(device)
     lpips = LPIPS().eval().to(device)
 
-    optimizer_vae = Adam(vae.parameters(), lr=cfg["train"]["lr"], betas=(0.5, 0.999))
-    optimizer_discriminator = Adam(discriminator.parameters(), lr=cfg["train"]["lr"], betas=(0.5, 0.999))
+    optimizer_vae = Adam(vae.parameters(), lr=cfg["train_vae"]["lr"], betas=(0.5, 0.999))
+    optimizer_discriminator = Adam(discriminator.parameters(), lr=cfg["train_vae"]["lr"], betas=(0.5, 0.999))
 
     scaler_vae = GradScaler("cuda")
     scaler_discriminator = GradScaler("cuda")

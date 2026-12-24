@@ -32,6 +32,8 @@ def inference(cfg: dict, vae_path: str, ldm_path: str, n_samples: int = 8, use_d
         patch_w = cfg["dit"]["patch_w"],
         ch_latent = cfg["dit"]["ch_latent"],
         embed_time = cfg["dit"]["embed_time"],
+        use_class = cfg["dit"]["use_class"],      # même architecture que train_dit.py
+        num_classes = cfg["dit"]["num_classes"],
     ).to(device)
     model.load_state_dict(torch.load(ldm_path, map_location=device))
 
@@ -54,13 +56,15 @@ def inference(cfg: dict, vae_path: str, ldm_path: str, n_samples: int = 8, use_d
 
     import torch.nn.functional as F
 
-    H, W = images.shape[2], images.shape[3]
-    z_vis_up = F.interpolate(z_vis, size=(H, W), mode="nearest") 
+    grid_rows = images
+    if not use_ddim:    # sample_ddim ne renvoie pas le latent
+        H, W = images.shape[2], images.shape[3]
+        z_vis_up = F.interpolate(z_vis, size=(H, W), mode="nearest")
+        grid_rows = torch.cat([z_vis_up, images], dim=0)  # (2*N, C, H, W)
 
     os.makedirs("results", exist_ok=True)
     timestamp = datetime.now().strftime("%m%d_%H%M")
     save_path = f"results/output_ddim_{use_ddim}_{timestamp}.png"
-    grid_rows = torch.cat([z_vis_up, images], dim=0)  # (2*N, C, H, W)
     vutils.save_image(grid_rows, save_path, nrow=n_samples)
     print(f"Images sauvegardées dans {save_path}")
 
